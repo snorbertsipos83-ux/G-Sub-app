@@ -276,7 +276,7 @@ final class StreamController: ObservableObject {
         readerTask?.cancel()
         readerTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 450_000_000)
+                try? await Task.sleep(nanoseconds: 300_000_000)
                 guard let self, let stream = self.stream,
                       let frame = stream.copyLatestFrame() else { continue }
                 let active = self.channels.filter { $0.area.enabled }
@@ -312,31 +312,42 @@ final class StreamController: ObservableObject {
     }
 
     /// Csak akkor dolgozunk egy szövegen, ha két egymást követő képen is ugyanaz (nem félig kiírt).
+    /// Egy terület friss olvasásának feldolgozása.
+    /// - Ha a szöveg benne van a tudásbázisban, azonnal kiírjuk (nem várunk második képkockára).
+    /// - Ha nincs, megvárjuk, hogy két egymást követő képen is ugyanaz legyen (ne félig kiírt mondatot fordítsunk).
+    /// - Ha új angol szöveg jelent meg, a régi magyart azonnal levesszük, hogy ne maradjon kint rossz sor.
     private func process(_ reading: SubtitleReader.Reading, in channel: SubtitleChannel) {
         let text = reading.text
+        let stable = text == channel.lastSeen
+        channel.lastSeen = text
         if text != channel.english { channel.english = text }
-        if let box = reading.box, box != channel.box { channel.box = box }
-        guard text == channel.lastSeen else { channel.lastSeen = text; return }
+        if let box = reading.box { if box != channel.box { channel.box = box } }
+
         guard text != channel.handled else { return }
-        channel.handled = text
-        channel.currentEntry = nil
-        channel.error = nil
+
         if text.isEmpty {
+            guard stable else { return }
+            channel.handled = ""
+            channel.currentEntry = nil
+            channel.error = nil
             // A fordítás még egy kicsit kint marad, hogy legyen idő elolvasni.
             let delay = max(0, 0.6 + Double(holdSeconds))
             channel.clearTask?.cancel()
-        capture(text, kind: channel.kind)
             channel.clearTask = Task { [weak channel] in
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
                 guard !Task.isCancelled, let channel, channel.handled.isEmpty else { return }
                 if !channel.hungarian.isEmpty { channel.previous = channel.hungarian }
                 channel.hungarian = ""
                 channel.source = nil
+                channel.box = nil
             }
             return
         }
+
         channel.clearTask?.cancel()
         if var entry = index?.lookup(text) {
+            channel.handled = text
+            channel.error = nil
             // Megjelöljük, hogy játék közben előkerült: az MI-javítás ezekkel kezdhet.
             if entry.seen != true {
                 entry.seen = true
@@ -347,12 +358,21 @@ final class StreamController: ObservableObject {
             show(entry, for: text, in: channel)
             capture(text, kind: channel.kind, hu: entry.hu)
             if channel.kind == .dialogue { remember(en: text, hu: entry.hu) }
-        } else {
-            if !channel.hungarian.isEmpty { channel.previous = channel.hungarian }
+            return
+        }
+
+        // Új, még ismeretlen szöveg: a régi magyar sor ne maradjon kint fölötte.
+        if !channel.hungarian.isEmpty {
+            channel.previous = channel.hungarian
             channel.hungarian = ""
             channel.source = nil
-            translate(text, in: channel, force: false)
         }
+        guard stable else { return }
+        channel.handled = text
+        channel.currentEntry = nil
+        channel.error = nil
+        capture(text, kind: channel.kind)
+        translate(text, in: channel, force: false)
     }
 
     private func show(_ entry: SubEntry, for text: String, in channel: SubtitleChannel) {

@@ -55,50 +55,43 @@ private struct ChannelLayer: View {
     let retranslate: () -> Void
 
     var body: some View {
-        if channel.area.enabled {
-            ZStack(alignment: .topLeading) {
-                if let box = channel.box, !channel.hungarian.isEmpty, !showEnglish {
-                    let r = CGRect(x: video.minX + (box.minX - 0.01) * video.width,
-                                   y: video.minY + (box.minY - 0.008) * video.height,
-                                   width: (box.width + 0.02) * video.width,
-                                   height: (box.height + 0.016) * video.height)
-                    Rectangle()
-                        .fill(.black.opacity(max(style.backgroundOpacity, 0.85)))
-                        .frame(width: r.width, height: r.height)
-                        .offset(x: r.minX, y: r.minY)
-                }
-                if !channel.isEmpty || (style.showPrevious && !channel.previous.isEmpty) {
-                    let scale = channel.kind == .dialogue || channel.kind == .objective ? 1.0 : 0.8
-                    let fontSize = max(1, video.height * 0.038 * style.fontScale * scale)
-                    let frame = layout()
-                    ChannelBubble(channel: channel, color: hexColor(channel.area.color), fontSize: fontSize, style: style,
-                                  showEnglish: showEnglish, canRetranslate: canRetranslate, retranslate: retranslate)
-                        .onTapGesture { if !channel.handled.isEmpty { edit?() } }
-                        .frame(width: frame.width, height: max(frame.maxY, 1), alignment: .bottom)
-                        .offset(x: frame.minX, y: 0)
-                }
-            }
+        if channel.area.enabled, !channel.hungarian.isEmpty || channel.error != nil
+            || (showEnglish && !channel.english.isEmpty)
+            || (style.showPrevious && !channel.previous.isEmpty && !channel.english.isEmpty) {
+            let scale = channel.kind == .dialogue || channel.kind == .objective ? 1.0 : 0.8
+            let fontSize = max(1, video.height * 0.038 * style.fontScale * scale)
+            let place = layout()
+            // Egyetlen doboz: pontosan ott, ahol az angol szöveg volt, legalább akkora, hogy letakarja,
+            // és benne a magyar felirat.
+            ChannelBubble(channel: channel, color: hexColor(channel.area.color), fontSize: fontSize, style: style,
+                          showEnglish: showEnglish, canRetranslate: canRetranslate,
+                          minSize: place.cover?.size, retranslate: retranslate)
+                .onTapGesture { if !channel.handled.isEmpty { edit?() } }
+                .frame(width: place.frame.width, height: max(place.frame.maxY, 1), alignment: .bottom)
+                .offset(x: place.frame.minX, y: 0)
         }
     }
 
-    /// Szélesség és az alsó él helye (a szöveg felfelé nő).
-    private func layout() -> CGRect {
+    /// Hová kerüljön a doboz: a tároló (szélesség, alsó él) és a letakarandó angol szöveg helye.
+    private func layout() -> (frame: CGRect, cover: CGRect?) {
         if channel.kind == .dialogue && style.placement == .custom {
             let width = video.width * style.width
             let bottom = video.minY + video.height * style.verticalPosition + video.height * 0.04
             let center = video.minX + video.width * style.horizontalPosition
             let left = min(max(center - width / 2, video.minX), video.maxX - width)
-            return CGRect(x: left, y: 0, width: width, height: bottom)
+            return (CGRect(x: left, y: 0, width: width, height: bottom), nil)
         }
         let area = channel.area.region.rect
-        let box = channel.box ?? CGRect(x: area.minX, y: area.maxY - 0.05, width: area.width, height: 0.05)
-        // A magyar szöveg általában hosszabb: legyen hely, de a területnél ne nagyon legyen szélesebb.
-        let widthRatio = min(max(box.width * 1.25 + 0.06, min(area.width, 0.5)), max(area.width + 0.1, 0.3), 0.96)
-        let width = video.width * widthRatio
-        let centerX = video.minX + box.midX * video.width
-        let left = min(max(centerX - width / 2, video.minX), video.maxX - width)
-        let bottom = video.minY + (box.maxY + 0.012) * video.height
-        return CGRect(x: left, y: 0, width: width, height: bottom)
+        let box = channel.box ?? CGRect(x: area.minX + area.width * 0.2, y: area.maxY - 0.05, width: area.width * 0.6, height: 0.04)
+        // Szoros takarás: csak egy hajszállal nagyobb az angol szövegnél.
+        let cover = CGRect(x: video.minX + (box.minX - 0.006) * video.width,
+                           y: video.minY + (box.minY - 0.005) * video.height,
+                           width: (box.width + 0.012) * video.width,
+                           height: (box.height + 0.010) * video.height)
+        // A magyar szöveg általában hosszabb: a doboz szélesedhet, de nem lóg ki a képből.
+        let width = min(max(cover.width * 1.6, area.width * video.width, cover.width), video.width)
+        let left = min(max(cover.midX - width / 2, video.minX), video.maxX - width)
+        return (CGRect(x: left, y: 0, width: width, height: cover.maxY), showEnglish ? nil : cover)
     }
 }
 
@@ -109,6 +102,8 @@ struct ChannelBubble: View {
     let style: SubtitleStyle
     let showEnglish: Bool
     let canRetranslate: Bool
+    /// Ekkora legyen legalább a doboz (hogy letakarja az angol szöveget).
+    var minSize: CGSize? = nil
     let retranslate: () -> Void
 
     private var textColor: Color { style.box == .white && style.backgroundOpacity > 0.3 ? .black : color }
@@ -172,9 +167,11 @@ struct ChannelBubble: View {
                 Text(error).font(.caption2).foregroundStyle(.orange).multilineTextAlignment(.center)
             }
         }
-        .padding(.horizontal, max(3, fontSize * 0.5)).padding(.vertical, max(1, fontSize * 0.25))
-        // A doboz minden kiírt szöveg mögött ott van (akkor is, ha még csak az angol látszik).
-        .background(boxColor.opacity(style.backgroundOpacity), in: RoundedRectangle(cornerRadius: 6))
+        .padding(.horizontal, max(3, fontSize * 0.4)).padding(.vertical, max(1, fontSize * 0.15))
+        .frame(minWidth: minSize?.width, minHeight: minSize?.height)
+        // Ha az angolt takarja, a doboz nem lehet átlátszó, különben átüt alatta az eredeti szöveg.
+        .background(boxColor.opacity(minSize == nil ? style.backgroundOpacity : max(style.backgroundOpacity, 0.92)),
+                    in: RoundedRectangle(cornerRadius: minSize == nil ? 6 : 3))
         .animation(.easeOut(duration: 0.12), value: channel.hungarian)
     }
 }
