@@ -69,6 +69,7 @@ struct AISettingsView: View {
             }
         }
         .navigationTitle("Fordítás")
+        .gsubForm()
     }
 
     private func test() {

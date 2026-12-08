@@ -159,6 +159,7 @@ struct AreaEditorView: View {
                 }
             }
             .navigationTitle("Olvasási területek")
+        .gsubForm()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Kész", action: done).bold() } }
         }

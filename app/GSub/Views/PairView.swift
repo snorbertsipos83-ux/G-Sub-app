@@ -60,6 +60,7 @@ struct PairView: View {
             }
         }
         .navigationTitle("Konzol párosítása")
+        .gsubForm()
         .onDisappear { registration?.cancel(); registration = nil }
         .alert("Nem sikerült", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("Rendben", role: .cancel) {}

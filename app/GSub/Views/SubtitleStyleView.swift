@@ -97,6 +97,7 @@ struct SubtitleStyleView: View {
             }
         }
         .navigationTitle("Felirat megjelenése")
+        .gsubForm()
         .onChange(of: store.style) { tv.refreshTest(style: $0, areas: store.areas) }
         .onChange(of: store.areas) { tv.refreshTest(style: store.style, areas: $0) }
         .task {

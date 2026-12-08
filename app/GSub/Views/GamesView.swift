@@ -44,6 +44,7 @@ struct GamesView: View {
             }
         }
         .navigationTitle("Tudásbázis")
+        .gsubForm()
         .alert("Új játék", isPresented: $askName) {
             TextField("A játék neve, pl. GTA VI", text: $newName)
             Button("Hozzáadás") {
@@ -236,6 +237,7 @@ struct GameDetailView: View {
             Text("Ez nem vonható vissza.")
         }
         .navigationTitle(game?.name ?? "Játék")
+        .gsubForm()
         .task { await reload() }
         .onDisappear { revising?.cancel(); filling?.cancel() }
         .fileImporter(isPresented: $importing,

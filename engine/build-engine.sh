@@ -10,9 +10,11 @@ ENGINE_REPO="https://github.com/ForWard-Technologies-LLC/Pylux"
 ENGINE_SHA="ca87a49a12bab071948f565ca53ffdad790775d3"
 TOOLCHAIN_URL="https://raw.githubusercontent.com/leetal/ios-cmake/4.5.0/ios.toolchain.cmake"
 
+# GSUB_PLATFORM=SIMULATOR64 / SIMULATORARM64: szimulátoros változat (a képernyőképekhez).
+PLATFORM="${GSUB_PLATFORM:-OS64}"
 SRC="$HERE/src"
-OUT="$HERE/out"
-BUILD="$SRC/ios/build-iphoneos"
+if [ "$PLATFORM" = "OS64" ]; then OUT="$HERE/out"; else OUT="$HERE/out-sim"; fi
+BUILD="$SRC/ios/build-$PLATFORM"
 
 if [ ! -d "$SRC/.git" ]; then
     rm -rf "$SRC"
@@ -33,7 +35,7 @@ curl -fsSL -o "$SRC/ios/ios.toolchain.cmake" "$TOOLCHAIN_URL"
 
 cmake -S "$SRC/ios" -B "$BUILD" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$SRC/ios/ios.toolchain.cmake" \
-    -DPLATFORM=OS64 \
+    -DPLATFORM="$PLATFORM" \
     -DDEPLOYMENT_TARGET="$MIN_IOS" \
     -DCMAKE_BUILD_TYPE=Release \
     -DUSE_LIBIDN2=OFF \

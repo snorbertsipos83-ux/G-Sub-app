@@ -1,0 +1,79 @@
+name: G-Sub képernyőképek
+
+# A felület képei iPhone-szimulátorban (kézzel indítható), hogy telefon nélkül is látszódjon, hogyan néz ki.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    runs-on: macos-15-intel
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Legújabb Xcode kiválasztása
+        run: |
+          X=$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$X" ]; then sudo xcode-select -s "$X"; fi
+          xcodebuild -version
+          xcrun simctl list runtimes
+
+      - name: Eszközök telepítése
+        run: |
+          brew install cmake ninja protobuf@29 xcodegen || true
+          echo "$(brew --prefix)/opt/protobuf@29/bin" >> "$GITHUB_PATH"
+          pip3 install --user --break-system-packages 'protobuf>=5,<6' setuptools
+
+      - name: Szimulátoros motor gyorsítótár
+        id: engine-cache
+        uses: actions/cache@v4
+        with:
+          path: engine/out-sim
+          key: engine-sim-${{ runner.os }}-${{ hashFiles('engine/build-engine.sh') }}
+
+      - name: Chiaki motor fordítása szimulátorra
+        if: steps.engine-cache.outputs.cache-hit != 'true'
+        run: GSUB_PLATFORM=SIMULATOR64 bash engine/build-engine.sh
+
+      - name: App fordítása szimulátorra
+        working-directory: app
+        run: |
+          cp -R ../engine/out-sim ../engine/out 2>/dev/null || true
+          xcodegen generate
+          xcodebuild -project GSub.xcodeproj -scheme GSub -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            ARCHS=x86_64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || {
+              grep -E "error:|Undefined symbol|ld: " build.log | sort -u | head -100
+              tail -n 40 build.log
+              exit 1
+            }
+
+      - name: Képernyőképek
+        working-directory: app
+        run: |
+          DEVICE=$(xcrun simctl list devices available | grep -E "iPhone (17|16) Pro \(" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+          if [ -z "$DEVICE" ]; then DEVICE=$(xcrun simctl list devices available | grep -E "iPhone" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/'); fi
+          echo "Eszköz: $DEVICE"
+          xcrun simctl boot "$DEVICE"
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl ui "$DEVICE" appearance dark
+          xcrun simctl status_bar "$DEVICE" override --time "9:41" --batteryState charged --batteryLevel 100 || true
+          xcrun simctl install "$DEVICE" build/Build/Products/Debug-iphonesimulator/G-Sub.app
+          mkdir -p shots
+          for screen in home style areas game tv ai about; do
+            xcrun simctl terminate "$DEVICE" hu.gsub.app 2>/dev/null || true
+            xcrun simctl launch "$DEVICE" hu.gsub.app -demo -screen "$screen"
+            sleep 8
+            xcrun simctl io "$DEVICE" screenshot "shots/$screen.png"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: G-Sub-kepernyokepek
+          path: app/shots/*.png
+          if-no-files-found: error

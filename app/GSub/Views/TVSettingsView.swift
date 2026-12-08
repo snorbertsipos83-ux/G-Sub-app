@@ -70,6 +70,7 @@ struct TVSettingsView: View {
             }
         }
         .navigationTitle("Tévé")
+        .gsubForm()
         .onAppear { tv.startBrowsing() }
     }
 

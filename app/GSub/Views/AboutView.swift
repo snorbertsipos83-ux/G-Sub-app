@@ -29,6 +29,7 @@ struct AboutView: View {
         }
         .font(.callout)
         .navigationTitle("Névjegy")
+        .gsubForm()
     }
 
     private func credit(_ name: String, _ who: String, _ what: String) -> some View {

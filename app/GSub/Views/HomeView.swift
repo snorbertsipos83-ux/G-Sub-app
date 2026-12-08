@@ -8,7 +8,9 @@ struct GSubApp: App {
 
     var body: some Scene {
         WindowGroup {
-            HomeView().environmentObject(store).environmentObject(library).environmentObject(tv)
+            RootView().environmentObject(store).environmentObject(library).environmentObject(tv)
+                .preferredColorScheme(.dark)
+                .tint(Color(red: 0.72, green: 0.55, blue: 1.0))
                 .onAppear {
                     if store.tvEnabled {
                         tv.connect(host: store.tvHost, serviceName: store.tvServiceName.isEmpty ? nil : store.tvServiceName, code: store.tvCode)
@@ -59,9 +61,9 @@ struct HomeView: View {
                             }
                             HStack {
                                 Button("Kapcsolódás") { streaming = console }
-                                    .buttonStyle(.borderedProminent)
+                                    .glassProminentButton()
                                 Button("Felébresztés") { wake(console) }
-                                    .buttonStyle(.bordered)
+                                    .glassButton()
                             }
                         }
                         .padding(.vertical, 4)
@@ -110,11 +112,12 @@ struct HomeView: View {
                 }
 
                 Section {
-                    Text("G-Sub 0.9 · Feliratok a tévén is (G-Sub TV).")
+                    Text("G-Sub 0.10 · Üveges (iOS 26) megjelenés, feliratok a tévén is.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
             .navigationTitle("G-Sub")
+        .gsubForm()
             .sheet(isPresented: $showLogin) {
                 LoginView { store.accountId = $0 }
             }
@@ -147,6 +150,53 @@ struct HomeView: View {
                 notice = ok ? "Ébresztés elküldve. Várj kb. 20 másodpercet, aztán kapcsolódj."
                             : "Az ébresztést nem sikerült elküldeni."
             }
+        }
+    }
+}
+
+/// Az app gyökere. Indítási kapcsolókkal (-demo, -screen név) egy-egy képernyő közvetlenül is megnyitható:
+/// ezt a képernyőképek automatikus elkészítése használja.
+struct RootView: View {
+    @EnvironmentObject private var store: AppStore
+    @EnvironmentObject private var library: GameLibrary
+    private let args = ProcessInfo.processInfo.arguments
+
+    private var screen: String? {
+        guard let i = args.firstIndex(of: "-screen"), i + 1 < args.count else { return nil }
+        return args[i + 1]
+    }
+
+    var body: some View {
+        Group {
+            switch screen {
+            case "style": NavigationStack { SubtitleStyleView() }
+            case "tv": NavigationStack { TVSettingsView() }
+            case "games": NavigationStack { GamesView() }
+            case "game":
+                NavigationStack {
+                    if let game = library.games.first { GameDetailView(gameId: game.id) } else { GamesView() }
+                }
+            case "areas": AreaEditorView(areas: $store.areas, reset: {}, done: {})
+            case "ai": NavigationStack { AISettingsView() }
+            case "about": NavigationStack { AboutView() }
+            default: HomeView()
+            }
+        }
+        .onAppear(perform: setupDemo)
+    }
+
+    /// Bemutató adatok a képernyőképekhez (csak -demo kapcsolóval).
+    private func setupDemo() {
+        guard args.contains("-demo") else { return }
+        if store.accountId == nil { store.accountId = Data(repeating: 1, count: 8) }
+        if store.consoles.isEmpty {
+            store.consoles = [SavedConsole(name: "NorbertPS5-je", host: "192.168.0.47", ps5: true,
+                                           registKey: Data(count: 16), morning: Data(count: 16), serverMac: Data(count: 6))]
+        }
+        if library.games.isEmpty {
+            let game = library.addGame(named: "GTA VI")
+            store.selectedGameId = game.id
+            store.applyPresetIfNeeded(for: game)
         }
     }
 }

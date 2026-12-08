@@ -37,14 +37,14 @@ struct StreamView: View {
                     Button {
                         editingAreas = true
                     } label: {
-                        Image(systemName: "rectangle.dashed").font(.title2)
+                        Image(systemName: "rectangle.dashed").font(.title3).frame(width: 26, height: 26).glassCircle()
                     }
                     .accessibilityLabel("Olvasási területek")
                     if store.backgroundEnabled && controller.pictureInPictureSupported {
                         Button {
                             controller.startPictureInPicture()
                         } label: {
-                            Image(systemName: "pip.enter").font(.title2)
+                            Image(systemName: "pip.enter").font(.title3).frame(width: 26, height: 26).glassCircle()
                         }
                         .accessibilityLabel("Kép a képben")
                     }
@@ -52,20 +52,20 @@ struct StreamView: View {
                         correctionStart = nil
                         showCorrections = true
                     } label: {
-                        Image(systemName: "pencil.line").font(.title2)
+                        Image(systemName: "pencil.line").font(.title3).frame(width: 26, height: 26).glassCircle()
                     }
                     .accessibilityLabel("Fordítás javítása")
                     Button {
                         editingStyle = true
                     } label: {
-                        Image(systemName: "textformat.size").font(.title2)
+                        Image(systemName: "textformat.size").font(.title3).frame(width: 26, height: 26).glassCircle()
                     }
                     .accessibilityLabel("Felirat megjelenése")
                     Button {
                         controller.stop()
                         dismiss()
                     } label: {
-                        Image(systemName: "xmark.circle.fill").font(.title).symbolRenderingMode(.hierarchical)
+                        Image(systemName: "xmark").font(.title3.weight(.semibold)).frame(width: 26, height: 26).glassCircle()
                     }
                     .accessibilityLabel("Kapcsolat bontása")
                 }
@@ -79,8 +79,8 @@ struct StreamView: View {
                     Text(controller.message ?? "A kapcsolat megszakadt.")
                         .foregroundStyle(.white).multilineTextAlignment(.center)
                     HStack {
-                        Button("Újra") { connect() }.buttonStyle(.borderedProminent)
-                        Button("Bezárás") { dismiss() }.buttonStyle(.bordered).tint(.white)
+                        Button("Újra") { connect() }.glassProminentButton()
+                        Button("Bezárás") { dismiss() }.glassButton()
                     }
                 }
                 .padding(24)
@@ -147,8 +147,7 @@ struct StreamView: View {
         return Text(text)
             .font(.footnote.weight(.medium))
             .foregroundStyle(.white)
-            .padding(.horizontal, 10).padding(.vertical, 6)
-            .background(.black.opacity(0.6), in: Capsule())
+            .glassCapsule()
     }
 
     private func connect() {

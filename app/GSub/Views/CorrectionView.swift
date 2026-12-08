@@ -31,6 +31,7 @@ struct TranslationEditor: View {
             }
         }
         .navigationTitle("Fordítás javítása")
+        .gsubForm()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
@@ -73,6 +74,7 @@ struct CorrectionView: View {
                 }
             }
             .navigationTitle("Legutóbbi sorok")
+        .gsubForm()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Bezárás") { dismiss() } } }
             .navigationDestination(for: StreamController.HistoryItem.self) { item in
