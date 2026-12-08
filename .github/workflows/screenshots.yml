@@ -3,6 +3,12 @@ name: G-Sub képernyőképek
 # A felület képei iPhone-szimulátorban (kézzel indítható), hogy telefon nélkül is látszódjon, hogyan néz ki.
 on:
   workflow_dispatch:
+  # Új képek kérése: a .github/screenshots-request fájl módosítása.
+  push:
+    branches: [main]
+    paths:
+      - '.github/screenshots-request'
+      - '.github/workflows/screenshots.yml'
 
 permissions:
   contents: read
