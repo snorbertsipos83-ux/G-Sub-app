@@ -1,0 +1,165 @@
+package hu.gsub.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import hu.gsub.app.core.AreaKind
+import hu.gsub.app.core.BoxColor
+import hu.gsub.app.core.NRect
+import hu.gsub.app.core.Placement
+import hu.gsub.app.core.SubtitleChannel
+import hu.gsub.app.core.SubtitleStyle
+import hu.gsub.app.core.TextMatch
+
+/** A 16:9-es játékkép helye egy adott méretű felületen (px). */
+fun videoRect(w: Float, h: Float): Rect {
+    if (w <= 0 || h <= 0) return Rect.Zero
+    val aspect = 16f / 9f
+    return if (w / h > aspect) { val vw = h * aspect; Rect((w - vw) / 2, 0f, (w + vw) / 2, h) }
+    else { val vh = w / aspect; Rect(0f, (h - vh) / 2, w, (h + vh) / 2) }
+}
+
+fun hexColor(value: String): Color {
+    val rgb = value.toLongOrNull(16) ?: 0xffffff
+    return Color(0xFF000000 or rgb)
+}
+
+fun Color.toHex(): String = "%02x%02x%02x".format((red * 255).toInt(), (green * 255).toInt(), (blue * 255).toInt())
+
+/** A magyar szövegek a képen: minden terület a saját eredeti szövegének helyén. */
+@Composable
+fun SubtitleOverlay(channels: List<SubtitleChannel>, style: SubtitleStyle, showEnglish: Boolean, canRetranslate: Boolean,
+                    modifier: Modifier = Modifier, edit: ((SubtitleChannel) -> Unit)? = null, retranslate: (SubtitleChannel) -> Unit = {}) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        val video = with(density) { videoRect(maxWidth.toPx(), maxHeight.toPx()) }
+        channels.forEach { ch -> ChannelLayer(ch, video, style, showEnglish, canRetranslate, edit, retranslate) }
+    }
+}
+
+@Composable
+private fun ChannelLayer(ch: SubtitleChannel, video: Rect, style: SubtitleStyle, showEnglish: Boolean, canRetranslate: Boolean,
+                         edit: ((SubtitleChannel) -> Unit)?, retranslate: (SubtitleChannel) -> Unit) {
+    val visible = ch.area.enabled && (ch.hungarian.isNotEmpty() || ch.error != null || (showEnglish && ch.english.isNotEmpty())
+        || (style.showPrevious && ch.previous.isNotEmpty() && ch.english.isNotEmpty()))
+    if (!visible || video.width <= 0f) return
+    val density = LocalDensity.current
+    val scale = if (ch.kind.isMain) 1.0 else 0.8
+    val fontPx = maxOf(1.0, video.height * 0.038 * style.fontScale * scale).toFloat()
+    val vw = video.width; val vh = video.height
+
+    val left: Float; val width: Float; val bottom: Float; var cover: Rect? = null
+    if (ch.kind == AreaKind.DIALOGUE && style.placement == Placement.CUSTOM) {
+        width = (vw * style.width).toFloat()
+        bottom = (video.top + vh * style.verticalPosition + vh * 0.04).toFloat()
+        val center = (video.left + vw * style.horizontalPosition).toFloat()
+        left = (center - width / 2).coerceIn(video.left, maxOf(video.left, video.right - width))
+    } else {
+        val area = ch.area.region.rect
+        val box = ch.box ?: NRect(area.x + area.w * 0.2, area.maxY - 0.05, area.w * 0.6, 0.04)
+        val c = Rect((video.left + (box.x - 0.006) * vw).toFloat(), (video.top + (box.y - 0.005) * vh).toFloat(),
+            (video.left + (box.maxX + 0.006) * vw).toFloat(), (video.top + (box.maxY + 0.005) * vh).toFloat())
+        width = minOf(maxOf(c.width * 1.6f, (area.w * vw).toFloat(), c.width), vw)
+        left = (c.center.x - width / 2).coerceIn(video.left, maxOf(video.left, video.right - width))
+        bottom = minOf(c.bottom, video.bottom)
+        if (!showEnglish) cover = c
+    }
+    with(density) {
+        Box(Modifier.offset(left.toDp(), 0.dp).width(width.toDp()).height(maxOf(bottom, 1f).toDp()), contentAlignment = Alignment.BottomCenter) {
+            Bubble(ch, hexColor(ch.area.color), fontPx, style, showEnglish, canRetranslate,
+                cover?.let { it.width.toDp() to it.height.toDp() },
+                if (edit != null && ch.handled.isNotEmpty()) ({ edit(ch) }) else null) { retranslate(ch) }
+        }
+    }
+}
+
+private val palette = listOf(Color(0xFF64D2FF), Color(0xFFFF9F0A), Color(0xFF30D158), Color(0xFFFF375F), Color(0xFF63E6E2), Color(0xFFBF5AF2), Color(0xFFFFD60A), Color(0xFF40C8E0))
+
+private fun styled(line: String, on: Boolean): AnnotatedString {
+    val (speaker, rest) = TextMatch.splitSpeaker(line)
+    if (!on || speaker.isEmpty()) return AnnotatedString(line)
+    var hash = 0
+    for (c in speaker) hash = (hash * 31 + c.code) and 0xffff
+    return buildAnnotatedString { withStyle(SpanStyle(color = palette[hash % palette.size])) { append(speaker) }; append(rest) }
+}
+
+@Composable
+fun Bubble(ch: SubtitleChannel, color: Color, fontPx: Float, style: SubtitleStyle, showEnglish: Boolean, canRetranslate: Boolean,
+           minSize: Pair<Dp, Dp>?, onTap: (() -> Unit)?, retranslate: () -> Unit) {
+    val density = LocalDensity.current
+    val fs = with(density) { fontPx.toSp() }
+    val textColor = if (style.box == BoxColor.WHITE && style.backgroundOpacity > 0.3) Color.Black else color
+    val boxColor = when (style.box) { BoxColor.BLACK -> Color.Black; BoxColor.GRAY -> Color(0xFF4D4D4D); BoxColor.WHITE -> Color.White }
+    val opacity = if (minSize == null) style.backgroundOpacity else maxOf(style.backgroundOpacity, 0.92)
+    val shadow = if (style.box == BoxColor.WHITE) null else Shadow(Color.Black, androidx.compose.ui.geometry.Offset(0f, 1.5f), 2f)
+    val padH = with(density) { maxOf(3f, fontPx * 0.4f).toDp() }
+    val padV = with(density) { maxOf(1f, fontPx * 0.15f).toDp() }
+    Column(
+        Modifier
+            .defaultMinSize(minSize?.first ?: Dp.Unspecified, minSize?.second ?: Dp.Unspecified)
+            .background(boxColor.copy(alpha = opacity.toFloat()), RoundedCornerShape(if (minSize == null) 6.dp else 3.dp))
+            .let { if (onTap != null) it.clickable(onClick = onTap) else it }
+            .padding(horizontal = padH, vertical = padV),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        if (style.showPrevious && ch.previous.isNotEmpty() && ch.previous != ch.hungarian) {
+            Text(styled(ch.previous, style.speakerColors), color = textColor.copy(alpha = 0.5f), fontSize = fs * 0.8f, textAlign = TextAlign.Center, maxLines = 2)
+        }
+        if (ch.hungarian.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(styled(ch.hungarian, style.speakerColors), color = textColor, fontSize = fs, lineHeight = fs * 1.18f,
+                    fontWeight = if (style.bold) FontWeight.SemiBold else FontWeight.Normal, textAlign = TextAlign.Center,
+                    style = TextStyle(shadow = shadow), modifier = Modifier.weight(1f, fill = false))
+                if (canRetranslate) {
+                    val iconSize = with(density) { maxOf(16f, fontPx * 0.8f).toDp() }
+                    Icon(Icons.Filled.Autorenew, "Újrafordítás MI-vel", tint = Color.White.copy(alpha = if (ch.translating) 0.3f else 0.75f),
+                        modifier = Modifier.padding(start = 6.dp).size(iconSize).clickable(enabled = !ch.translating, onClick = retranslate))
+                }
+            }
+        } else if (ch.translating) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(with(density) { maxOf(10f, fontPx * 0.7f).toDp() }), color = textColor, strokeWidth = 2.dp)
+                Text("  Fordítás…", color = textColor.copy(alpha = 0.85f), fontSize = maxOf(6f, fontPx * 0.7f).let { with(density) { it.toSp() } })
+            }
+        }
+        if (ch.english.isNotEmpty() && (showEnglish || (ch.hungarian.isEmpty() && !ch.translating))) {
+            Text(ch.english, color = textColor.copy(alpha = if (ch.hungarian.isEmpty()) 1f else 0.7f),
+                fontSize = if (ch.hungarian.isEmpty()) fs else fs * 0.6f, textAlign = TextAlign.Center)
+        }
+        ch.error?.let { Text(it, color = Color(0xFFFF9F0A), fontSize = 11.sp, textAlign = TextAlign.Center) }
+    }
+}

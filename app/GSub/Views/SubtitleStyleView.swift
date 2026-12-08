@@ -13,6 +13,7 @@ struct SubtitleStyleView: View {
 
     var body: some View {
         Form {
+ Group {
             Section {
                 preview
                     .listRowInsets(EdgeInsets())
@@ -95,7 +96,8 @@ struct SubtitleStyleView: View {
             } footer: {
                 Text("Az egyes területek szövegszínét az Olvasási területeknél állíthatod.")
             }
-        }
+        }.listRowBackground(GlassRowBackground())
+}
         .navigationTitle("Felirat megjelenése")
         .gsubForm()
         .onChange(of: store.style) { tv.refreshTest(style: $0, areas: store.areas) }

@@ -33,6 +33,7 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             Form {
+ Group {
                 Section("PlayStation-fiók") {
                     if store.accountId != nil {
                         Label("Bejelentkezve", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
@@ -115,7 +116,8 @@ struct HomeView: View {
                     Text("G-Sub 0.10 · Üveges (iOS 26) megjelenés, feliratok a tévén is.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-            }
+            }.listRowBackground(GlassRowBackground())
+}
             .navigationTitle("G-Sub")
         .gsubForm()
             .sheet(isPresented: $showLogin) {

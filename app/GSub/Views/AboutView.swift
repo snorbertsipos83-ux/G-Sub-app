@@ -6,6 +6,7 @@ struct AboutView: View {
 
     var body: some View {
         Form {
+ Group {
             Section {
                 Text("A G-Sub szabad szoftver, a GNU Affero General Public License 3.0 (AGPL-3.0) alatt. A teljes forráskód nyilvánosan elérhető:")
                 Link(source.absoluteString, destination: source)
@@ -26,7 +27,8 @@ struct AboutView: View {
             } header: {
                 Text("Egyéb")
             }
-        }
+        }.listRowBackground(GlassRowBackground())
+}
         .font(.callout)
         .navigationTitle("Névjegy")
         .gsubForm()

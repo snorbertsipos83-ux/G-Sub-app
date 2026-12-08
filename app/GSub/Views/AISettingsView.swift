@@ -11,6 +11,7 @@ struct AISettingsView: View {
 
     var body: some View {
         Form {
+ Group {
             Section {
                 Toggle("MI-fordítás, ha a felirat nincs a tudásbázisban", isOn: $store.aiEnabled)
                 Picker("Fordító", selection: $store.aiProvider) {
@@ -67,7 +68,8 @@ struct AISettingsView: View {
             } footer: {
                 Text("A kulcsok csak ezen a telefonon, a biztonságos kulcskarikában tárolódnak. A fordítónak csak a felirat szövege és a játék neve megy el.")
             }
-        }
+        }.listRowBackground(GlassRowBackground())
+}
         .navigationTitle("Fordítás")
         .gsubForm()
     }

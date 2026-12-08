@@ -95,6 +95,7 @@ struct AreaEditorView: View {
     private var panel: some View {
         NavigationStack {
             Form {
+ Group {
                 if let i = selectedIndex {
                     Section("Kijelölt terület") {
                         TextField("Név", text: $areas[i].name)
@@ -138,7 +139,7 @@ struct AreaEditorView: View {
                         }
                         .contentShape(Rectangle())
                         .onTapGesture { selected = area.id }
-                        .listRowBackground(area.id == selected ? Color.accentColor.opacity(0.15) : nil)
+                        .listRowBackground(area.id == selected ? Color.accentColor.opacity(0.25) : Color.white.opacity(0.07))
                     }
                     .onMove { areas.move(fromOffsets: $0, toOffset: $1) }
                     Menu {
@@ -157,7 +158,8 @@ struct AreaEditorView: View {
                 Section {
                     Button("Visszaállítás alapra", role: .destructive, action: reset)
                 }
-            }
+            }.listRowBackground(GlassRowBackground())
+}
             .navigationTitle("Olvasási területek")
         .gsubForm()
             .navigationBarTitleDisplayMode(.inline)

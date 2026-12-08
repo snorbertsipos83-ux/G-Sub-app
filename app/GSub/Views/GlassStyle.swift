@@ -68,3 +68,13 @@ extension View {
         #endif
     }
 }
+
+/// Az űrlapsorok áttetsző, üveges háttere (a sötétlila háttér átlátszik rajta).
+struct GlassRowBackground: View {
+    var body: some View {
+        Rectangle()
+            .fill(Color.white.opacity(0.07))
+            .background(.ultraThinMaterial.opacity(0.55))
+            .overlay(Rectangle().fill(LinearGradient(colors: [Color.white.opacity(0.10), .clear], startPoint: .top, endPoint: .bottom)))
+    }
+}

@@ -10,6 +10,7 @@ struct GamesView: View {
 
     var body: some View {
         List {
+ Group {
             Section {
                 ForEach(library.games) { game in
                     NavigationLink {
@@ -42,7 +43,8 @@ struct GamesView: View {
             } footer: {
                 Text("Játékonként tárolja a kész feliratfájlokat és az MI által lefordított sorokat. Ami benne van, azt az app azonnal, internet és költség nélkül írja ki.")
             }
-        }
+        }.listRowBackground(GlassRowBackground())
+}
         .navigationTitle("Tudásbázis")
         .gsubForm()
         .alert("Új játék", isPresented: $askName) {
@@ -101,6 +103,7 @@ struct GameDetailView: View {
 
     var body: some View {
         List {
+ Group {
             if let game {
                 Section {
                     if store.selectedGameId == game.id {
@@ -228,7 +231,8 @@ struct GameDetailView: View {
                     }
                 }
             }
-        }
+        }.listRowBackground(GlassRowBackground())
+}
         .confirmationDialog(pendingDelete?.title ?? "", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
                             titleVisibility: .visible, presenting: pendingDelete) { kind in
             Button("Törlés", role: .destructive) { delete(kind) }

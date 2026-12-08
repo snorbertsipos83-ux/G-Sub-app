@@ -1,0 +1,158 @@
+package hu.gsub.app.ui
+
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import hu.gsub.app.App
+import hu.gsub.app.core.AIProvider
+import hu.gsub.app.core.AITranslator
+import hu.gsub.app.core.TvLink
+import kotlinx.coroutines.launch
+
+/** Egy fordítás kézi javítása: átírással vagy diktálással. */
+@Composable
+fun TranslationEditorScreen(english: String, current: String, back: () -> Unit, save: (String) -> Unit) {
+    var text by remember { mutableStateOf(current) }
+    val dictate = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { text = it }
+    }
+    GScreen("Fordítás javítása", back, action = {
+        TextButton({ save(text); back() }, enabled = text.isNotBlank()) { Text("Mentés", fontWeight = FontWeight.Bold, color = if (text.isNotBlank()) GColors.accent else GColors.secondary) }
+    }) {
+        section("Eredeti angol") { TextRow(english) }
+        section("Magyar fordítás", "Írd át, vagy diktáld be: koppints a mikrofon gombra (vagy a billentyűzet mikrofonjára). Mentés után ez a fordítás kerül a tudásbázisba, és legközelebb már ez jelenik meg.") {
+            GField(text, { text = it }, "Magyar fordítás", singleLine = false, minLines = 2)
+            ActionRow("Diktálás (magyarul)", Icons.Filled.Mic) {
+                runCatching {
+                    dictate.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hu-HU")
+                        .putExtra(RecognizerIntent.EXTRA_PROMPT, "Mondd a magyar fordítást"))
+                }
+            }
+        }
+        if (current.isNotEmpty() && current != text) section("Eddigi fordítás") {
+            TextRow(current, GColors.secondary)
+            ActionRow("Visszaírás az eddigire") { text = current }
+        }
+    }
+}
+
+@Composable
+fun AISettingsScreen(back: () -> Unit) {
+    val store = App.store
+    val scope = rememberCoroutineScope()
+    var claudeKey by remember { mutableStateOf(store.key(AIProvider.CLAUDE.keyName)) }
+    var openAIKey by remember { mutableStateOf(store.key(AIProvider.OPENAI.keyName)) }
+    var elevenKey by remember { mutableStateOf(store.key("elevenlabs")) }
+    var testing by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<String?>(null) }
+    GScreen("Fordítás", back) {
+        section {
+            ToggleRow("MI-fordítás, ha a felirat nincs a tudásbázisban", store.aiEnabled) { store.updateAI(enabled = it) }
+            SegmentedRow(AIProvider.values().toList(), store.aiProvider, { it.title }) { store.updateAI(provider = it) }
+        }
+        section("Claude", AIProvider.CLAUDE.keyHint + ". A kulcs nem azonos a Claude-előfizetéssel, külön kell rá egyenleget feltölteni.") {
+            GField(claudeKey, { claudeKey = it; store.setKey(AIProvider.CLAUDE.keyName, it) }, "Claude API-kulcs (sk-ant-…)", secret = true)
+            GField(store.claudeModel, { store.updateAI(claude = it.trim()) }, "Modell")
+        }
+        section("ChatGPT", AIProvider.OPENAI.keyHint + ". A kulcs nem azonos a ChatGPT-előfizetéssel, külön kell rá egyenleget feltölteni.") {
+            GField(openAIKey, { openAIKey = it; store.setKey(AIProvider.OPENAI.keyName, it) }, "OpenAI API-kulcs (sk-…)", secret = true)
+            GField(store.openAIModel, { store.updateAI(openAI = it.trim()) }, "Modell")
+        }
+        section("ElevenLabs", "A későbbi magyar hangos felolvasáshoz (szinkronhoz). A kulcsot az elevenlabs.io oldalon, a profilodnál, az API Keys résznél találod. Egyelőre csak eltárolja, még nem használja.") {
+            GField(elevenKey, { elevenKey = it; store.setKey("elevenlabs", it) }, "ElevenLabs API-kulcs", secret = true)
+        }
+        section(footer = "A kulcsok csak ezen a telefonon, titkosítva tárolódnak. A fordítónak csak a felirat szövege és a játék neve megy el.") {
+            RowItem(if (testing) null else ({
+                testing = true; result = null
+                val s = store.aiSettings
+                scope.launch {
+                    result = try { "Működik: „${AITranslator.test(s)}”" } catch (e: Exception) { "Hiba: ${e.message}" }
+                    testing = false
+                }
+            })) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Kipróbálás (${store.aiProvider.title})", color = GColors.accent, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                    if (testing) CircularProgressIndicator(Modifier.size(20.dp), color = GColors.accent, strokeWidth = 2.dp)
+                }
+            }
+            result?.let { TextRow(it) }
+        }
+    }
+}
+
+@Composable
+fun TVSettingsScreen(back: () -> Unit) {
+    val store = App.store
+    val tv = App.tv
+    DisposableEffect(Unit) { tv.startBrowsing(); onDispose { } }
+    fun connect() = tv.connect(store.tvHost, store.tvServiceName, store.tvCode)
+    GScreen("Tévé", back) {
+        section(footer = "A telefon a helyi Wi-Fin küldi át a magyar feliratot a tévén futó G-Sub TV appnak, a beállított betűmérettel, színekkel és dobozzal együtt. A tévé és a telefon legyen ugyanazon a hálózaton.") {
+            ToggleRow("Feliratok a tévén is", store.tvEnabled) { on -> store.updateTV(enabled = on); if (on) connect() else tv.disconnect() }
+            Divider()
+            InfoRowColored("Állapot", if (store.tvEnabled) tv.status.text else "Kikapcsolva", if (tv.status == TvLink.Status.Connected) GColors.green else GColors.secondary)
+        }
+        section("Talált tévék") {
+            if (tv.found.isEmpty()) RowItem { Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(18.dp), color = GColors.accent, strokeWidth = 2.dp); Spacer(Modifier.width(12.dp))
+                Text("Keresés… (a G-Sub TV-nek futnia kell a tévén)", color = GColors.secondary)
+            } }
+            tv.found.forEach { f ->
+                RowItem({ store.updateTV(service = f.name, host = ""); if (store.tvEnabled) connect() }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Tv, null, tint = Color.White); Spacer(Modifier.width(12.dp))
+                        Text(f.name, color = Color.White, modifier = Modifier.weight(1f))
+                        if (store.tvServiceName == f.name) Icon(Icons.Filled.Check, null, tint = GColors.green)
+                    }
+                }
+            }
+        }
+        section("Párosítás", "A címet és a kódot a tévén, a G-Sub TV app főképernyőjén látod.") {
+            GField(store.tvHost, { v -> val f = fixIp(v); store.updateTV(host = f, service = if (f.isNotEmpty()) "" else store.tvServiceName) },
+                "A tévé címe, pl. 192.168.0.60 (ha nem jelenik meg fent)", keyboard = KeyboardType.Decimal)
+            GField(store.tvCode, { store.updateTV(code = it.filter { c -> c.isDigit() }.take(4)) }, "Párosító kód a tévéről (4 számjegy)", keyboard = KeyboardType.NumberPassword)
+            ActionRow("Kapcsolódás", enabled = store.tvCode.length == 4 && (store.tvHost.isNotEmpty() || store.tvServiceName.isNotEmpty())) {
+                store.updateTV(enabled = true); connect()
+            }
+        }
+        section {
+            ActionRow(if (tv.testRunning) "Próbafelirat leállítása" else "Próbafelirat a tévén (1 perc)", enabled = tv.status == TvLink.Status.Connected) {
+                if (tv.testRunning) tv.stopTest() else tv.sendTest(store.style, store.areas)
+            }
+        }
+    }
+}
+
+@Composable
+fun InfoRowColored(title: String, value: String, color: Color) {
+    RowItem { Row { Text(title, color = Color.White, fontSize = 16.sp, modifier = Modifier.weight(1f)); Text(value, color = color, fontSize = 15.sp) } }
+}

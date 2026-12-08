@@ -16,6 +16,7 @@ struct PairView: View {
 
     var body: some View {
         Form {
+ Group {
             Section {
                 Text(ps5
                      ? "A PS5-ön: Beállítások › Rendszer › Távoli lejátszás › Eszköz összekapcsolása. A képernyőn megjelenik egy 8 jegyű kód."
@@ -58,7 +59,8 @@ struct PairView: View {
                         .font(.footnote).foregroundStyle(.red)
                 }
             }
-        }
+        }.listRowBackground(GlassRowBackground())
+}
         .navigationTitle("Konzol párosítása")
         .gsubForm()
         .onDisappear { registration?.cancel(); registration = nil }

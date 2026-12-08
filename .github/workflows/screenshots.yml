@@ -74,8 +74,13 @@ jobs:
           for screen in home style areas game tv ai about; do
             xcrun simctl terminate "$DEVICE" hu.gsub.app 2>/dev/null || true
             xcrun simctl launch "$DEVICE" hu.gsub.app -demo -screen "$screen"
-            sleep 8
+            sleep 12
             xcrun simctl io "$DEVICE" screenshot "shots/$screen.png"
+            if ! xcrun simctl spawn "$DEVICE" launchctl list | grep -q "hu.gsub.app"; then echo "::warning::$screen: az app nem fut (összeomlott?)"; fi
+          done
+          echo "=== Összeomlási naplók ==="
+          for f in $(ls -t ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i "g-sub" | head -3); do
+            echo "--- $f"; head -c 6000 ~/Library/Logs/DiagnosticReports/"$f"; echo
           done
 
       - uses: actions/upload-artifact@v4

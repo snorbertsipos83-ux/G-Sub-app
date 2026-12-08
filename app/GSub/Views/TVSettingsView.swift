@@ -7,6 +7,7 @@ struct TVSettingsView: View {
 
     var body: some View {
         Form {
+ Group {
             Section {
                 Toggle("Feliratok a tévén is", isOn: Binding(get: { store.tvEnabled }, set: { on in
                     store.tvEnabled = on
@@ -68,7 +69,8 @@ struct TVSettingsView: View {
                 }
                 .disabled(tv.status != .connected)
             }
-        }
+        }.listRowBackground(GlassRowBackground())
+}
         .navigationTitle("Tévé")
         .gsubForm()
         .onAppear { tv.startBrowsing() }

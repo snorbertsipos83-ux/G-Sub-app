@@ -11,6 +11,7 @@ struct TranslationEditor: View {
 
     var body: some View {
         Form {
+ Group {
             Section("Eredeti angol") {
                 Text(english).textSelection(.enabled)
             }
@@ -29,7 +30,8 @@ struct TranslationEditor: View {
                     Button("Visszaírás az eddigire") { text = current }
                 }
             }
-        }
+        }.listRowBackground(GlassRowBackground())
+}
         .navigationTitle("Fordítás javítása")
         .gsubForm()
         .navigationBarTitleDisplayMode(.inline)
@@ -58,6 +60,7 @@ struct CorrectionView: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
+ Group {
                 if controller.history.isEmpty {
                     Text("Még nem jelent meg fordított sor.").foregroundStyle(.secondary)
                 }
@@ -72,7 +75,8 @@ struct CorrectionView: View {
                         }
                     }
                 }
-            }
+            }.listRowBackground(GlassRowBackground())
+}
             .navigationTitle("Legutóbbi sorok")
         .gsubForm()
             .navigationBarTitleDisplayMode(.inline)

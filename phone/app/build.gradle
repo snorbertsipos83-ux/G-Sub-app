@@ -1,0 +1,108 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+    id 'org.jetbrains.kotlin.plugin.parcelize'
+    id 'org.jetbrains.kotlin.plugin.serialization'
+}
+
+// A PlayStation Remote Play motor (Chiaki / chiaki-ng / Pylux, AGPL-3.0) forrása:
+// a fordító gép a ../../engine/fetch-engine.sh-val tölti le az engine/src mappába.
+def engineDir = file("../../engine/src")
+
+android {
+    namespace 'hu.gsub.app'
+    compileSdk 34
+    ndkVersion "28.2.13676358"
+
+    defaultConfig {
+        applicationId 'hu.gsub.app'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '0.10'
+        ndk { abiFilters 'arm64-v8a' }
+        externalNativeBuild {
+            cmake {
+                arguments "-DCHIAKI_ENABLE_TESTS=OFF",
+                        "-DCHIAKI_ENABLE_CLI=OFF",
+                        "-DCHIAKI_ENABLE_GUI=OFF",
+                        "-DCHIAKI_ENABLE_SETSU=OFF",
+                        "-DCHIAKI_ENABLE_ANDROID=ON",
+                        "-DCHIAKI_ENABLE_FFMPEG_DECODER=OFF",
+                        "-DCHIAKI_ENABLE_PI_DECODER=OFF",
+                        "-DCHIAKI_LIB_ENABLE_OPUS=ON",
+                        "-DCHIAKI_LIB_ENABLE_MBEDTLS=ON",
+                        "-DCHIAKI_LIB_MBEDTLS_EXTERNAL_PROJECT=ON",
+                        "-DCHIAKI_ENABLE_RUDP=ON",
+                        "-DCHIAKI_ENABLE_STEAM_SHORTCUT=OFF",
+                        "-DCHIAKI_ENABLE_STEAMDECK_NATIVE=OFF",
+                        "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
+                        "-DBUILD_TESTING=OFF",
+                        "-DBUILD_EXAMPLES=OFF",
+                        "-DUSE_LIBIDN2=OFF",
+                        "-DCURL_USE_LIBPSL=OFF",
+                        "-DUSE_NGHTTP2=OFF",
+                        "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            version "3.30.4"
+            path new File(engineDir, "CMakeLists.txt")
+        }
+    }
+
+    sourceSets {
+        // A motor Kotlin-felülete (com.metallic.chiaki.lib.Chiaki.kt) változatlanul a motor forrásából.
+        main.java.srcDirs += new File(engineDir, "android/app/src/main/java/com/metallic/chiaki/lib")
+    }
+
+    def ks = System.getenv('GSUB_KEYSTORE')
+    signingConfigs {
+        if (ks != null && new File(ks).exists()) {
+            gsub {
+                storeFile new File(ks)
+                storePassword System.getenv('GSUB_KEYSTORE_PASSWORD')
+                keyAlias 'gsub'
+                keyPassword System.getenv('GSUB_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig = (ks != null && new File(ks).exists()) ? signingConfigs.gsub : signingConfigs.debug
+        }
+    }
+
+    buildFeatures { compose true }
+    composeOptions { kotlinCompilerExtensionVersion '1.5.14' }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = '17'
+        freeCompilerArgs += ['-opt-in=androidx.compose.material3.ExperimentalMaterial3Api', '-opt-in=kotlin.ExperimentalUnsignedTypes']
+    }
+    packagingOptions { jniLibs { useLegacyPackaging = false } }
+}
+
+dependencies {
+    implementation platform('androidx.compose:compose-bom:2024.06.00')
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.foundation:foundation'
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.material:material-icons-extended'
+    implementation 'androidx.activity:activity-compose:1.9.0'
+    implementation 'androidx.core:core-ktx:1.13.1'
+    implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.3'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1'
+    implementation 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3'
+    implementation 'com.google.mlkit:text-recognition:16.0.1'
+    implementation 'androidx.security:security-crypto:1.1.0-alpha06'
+}
