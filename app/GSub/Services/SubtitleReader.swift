@@ -37,7 +37,9 @@ enum SubtitleReader {
         static let empty = Reading(text: "", box: nil)
     }
 
-    static func read(_ frame: CVPixelBuffer, region: ScreenRegion) -> Reading {
+    /// - Parameter cluster: feliratnál csak az alsó, egybefüggő sorcsoportot vesszük (a többi kiírás – rádió-,
+    ///   HUD-szöveg máshol – ne keveredjen bele, és ne húzza el a doboz helyét).
+    static func read(_ frame: CVPixelBuffer, region: ScreenRegion, cluster: Bool = false) -> Reading {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.recognitionLanguages = ["en-US"]
@@ -50,21 +52,34 @@ enum SubtitleReader {
         } catch {
             return .empty
         }
-        let found = (request.results ?? [])
-            .filter { $0.topCandidates(1).first.map { $0.confidence > 0.4 } ?? false }
-            .sorted { $0.boundingBox.midY > $1.boundingBox.midY }
-        let text = found.compactMap { $0.topCandidates(1).first?.string }
-            .joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
-        // Csak akkor szöveg, ha van benne legalább két betűs szó.
-        guard text.range(of: "[A-Za-z]{2,}", options: .regularExpression) != nil else { return .empty }
-        var box: CGRect?
-        for observation in found {
+        // Sorok a teljes képhez viszonyítva, bal felső sarokból mérve.
+        var lines: [(text: String, rect: CGRect)] = (request.results ?? []).compactMap { observation in
+            guard let candidate = observation.topCandidates(1).first, candidate.confidence > 0.4 else { return nil }
             let b = observation.boundingBox
             let h = b.height * roi.height
             let rect = CGRect(x: roi.minX + b.minX * roi.width, y: 1 - (roi.minY + b.minY * roi.height) - h,
                               width: b.width * roi.width, height: h)
-            box = box.map { $0.union(rect) } ?? rect
+            return (candidate.string, rect)
         }
+        if cluster, lines.count > 1 {
+            // Alulról felfelé: az alsó sorhoz csak a hozzá közeli, vele egy oszlopban lévő sorok tartoznak.
+            let sorted = lines.sorted { $0.rect.maxY > $1.rect.maxY }
+            var group = [sorted[0]]
+            var area = sorted[0].rect
+            for line in sorted.dropFirst() {
+                let gap = area.minY - line.rect.maxY
+                let overlaps = line.rect.maxX > area.minX - 0.05 && line.rect.minX < area.maxX + 0.05
+                guard gap < line.rect.height * 1.3, overlaps else { break }
+                group.append(line)
+                area = area.union(line.rect)
+            }
+            lines = group
+        }
+        lines.sort { $0.rect.minY < $1.rect.minY }
+        let text = lines.map(\.text).joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        // Csak akkor szöveg, ha van benne legalább két betűs szó.
+        guard text.range(of: "[A-Za-z]{2,}", options: .regularExpression) != nil else { return .empty }
+        let box = lines.dropFirst().reduce(lines[0].rect) { $0.union($1.rect) }
         return Reading(text: text, box: box)
     }
 

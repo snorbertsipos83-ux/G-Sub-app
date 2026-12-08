@@ -91,7 +91,7 @@ private struct ChannelLayer: View {
         // A magyar szöveg általában hosszabb: a doboz szélesedhet, de nem lóg ki a képből.
         let width = min(max(cover.width * 1.6, area.width * video.width, cover.width), video.width)
         let left = min(max(cover.midX - width / 2, video.minX), video.maxX - width)
-        return (CGRect(x: left, y: 0, width: width, height: cover.maxY), showEnglish ? nil : cover)
+        return (CGRect(x: left, y: 0, width: width, height: min(cover.maxY, video.maxY)), showEnglish ? nil : cover)
     }
 }
 

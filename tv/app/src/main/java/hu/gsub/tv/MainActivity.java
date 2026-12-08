@@ -13,6 +13,7 @@ import android.provider.Settings;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.net.Inet4Address;
@@ -37,18 +38,18 @@ public final class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER);
-        root.setPadding(80, 50, 80, 50);
+        root.setPadding(60, 30, 60, 30);
         root.setBackgroundColor(Color.rgb(27, 16, 53));
 
-        root.addView(text("G-Sub TV", 46, true));
-        root.addView(text("Magyar felirat a PS5 képe fölött", 22, false));
+        root.addView(text("G-Sub TV", 34, true));
+        root.addView(text("Magyar felirat a PS5 képe fölött", 18, false));
         root.addView(text("", 12, false));
-        root.addView(text("A tévé címe: " + addresses(), 26, true));
-        root.addView(text("Párosító kód: " + OverlayService.pairingCode(this), 34, true));
-        root.addView(text("Az iPhone-on: G-Sub › Tévé. Ha a tévé nem jelenik meg magától, írd be a címét és a kódot.", 18, false));
+        root.addView(text("A tévé címe: " + addresses(), 20, true));
+        root.addView(text("Párosító kód: " + OverlayService.pairingCode(this), 26, true));
+        root.addView(text("Az iPhone-on: G-Sub › Tévé. Ha a tévé nem jelenik meg magától, írd be a címét és a kódot.", 15, false));
         root.addView(text("", 12, false));
 
-        status = text("", 22, false);
+        status = text("", 16, false);
         root.addView(status);
 
         permissionButton = button("Engedély: megjelenítés más alkalmazások fölött", () -> {
@@ -61,10 +62,15 @@ public final class MainActivity extends Activity {
         });
         root.addView(permissionButton);
         root.addView(button("Próbafelirat 5 másodpercre", this::showTest));
-        root.addView(text("A G-Sub TV a háttérben fut, és a tévé bekapcsolásakor magától elindul. Most átválthatsz a PS5 bemenetére.", 16, false));
-        root.addView(text("Szabad szoftver (AGPL-3.0) · forráskód: github.com/snorbertsipos83-ux/G-Sub-app", 13, false));
+        root.addView(text("A G-Sub TV a háttérben fut, és a tévé bekapcsolásakor magától elindul. Most átválthatsz a PS5 bemenetére.", 14, false));
+        root.addView(text("Szabad szoftver (AGPL-3.0) · forráskód: github.com/snorbertsipos83-ux/G-Sub-app", 12, false));
 
-        setContentView(root);
+        // Görgethető, hogy kisebb felbontáson se lógjon ki semmi a képernyőről.
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(Color.rgb(27, 16, 53));
+        scroll.addView(root);
+        setContentView(scroll);
         OverlayService.start(this);
     }
 
@@ -122,6 +128,7 @@ public final class MainActivity extends Activity {
         t.setTextSize(size);
         t.setTextColor(Color.WHITE);
         t.setGravity(Gravity.CENTER);
+        t.setMaxWidth(1400);
         t.setPadding(0, 6, 0, 6);
         if (bold) t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD);
         return t;
@@ -130,7 +137,7 @@ public final class MainActivity extends Activity {
     private Button button(String label, Runnable action) {
         Button b = new Button(this);
         b.setText(label);
-        b.setTextSize(20);
+        b.setTextSize(16);
         b.setAllCaps(false);
         b.setOnClickListener(v -> action.run());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
