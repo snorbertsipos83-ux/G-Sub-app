@@ -62,6 +62,7 @@ public final class MainActivity extends Activity {
         root.addView(permissionButton);
         root.addView(button("Próbafelirat 5 másodpercre", this::showTest));
         root.addView(text("A G-Sub TV a háttérben fut, és a tévé bekapcsolásakor magától elindul. Most átválthatsz a PS5 bemenetére.", 16, false));
+        root.addView(text("Szabad szoftver (AGPL-3.0) · forráskód: github.com/snorbertsipos83-ux/G-Sub-app", 13, false));
 
         setContentView(root);
         OverlayService.start(this);

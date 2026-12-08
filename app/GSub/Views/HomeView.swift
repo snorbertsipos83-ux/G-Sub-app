@@ -105,6 +105,10 @@ struct HomeView: View {
                     Toggle("Futás háttérben (kép a képben)", isOn: $store.backgroundEnabled)
                 }
 
+                Section("Névjegy") {
+                    NavigationLink("Licenc és nyílt forrású összetevők") { AboutView() }
+                }
+
                 Section {
                     Text("G-Sub 0.9 · Feliratok a tévén is (G-Sub TV).")
                         .font(.footnote).foregroundStyle(.secondary)

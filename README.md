@@ -27,4 +27,18 @@ Ingyenes Apple-fióknál hétnaponta újra fel kell tenni.
 - `engine/`: a Chiaki Remote Play motor (chiaki-ng alapú, iOS-re igazított változat) fordítása iPhone-ra.
 - `app/`: a G-Sub saját kódja (SwiftUI-felület, Objective-C híd, VideoToolbox-dekódolás, Vision-alapú szövegfelismerés).
 
-A Chiaki motor az AGPL-3.0 licenc alatt áll, ezért a G-Sub kódja is ezt a licencet követi.
+## Licenc és felhasznált nyílt forrású összetevők
+
+A G-Sub szabad szoftver, a GNU Affero General Public License 3.0 (AGPL-3.0) alatt (lásd: `LICENSE`).
+A forráskód mindig nyilvánosan elérhető ebben a tárolóban.
+
+A PlayStation-kapcsolatot a következő nyílt forrású munkák teszik lehetővé:
+
+- **Chiaki**: Florian Märkl és közreműködői, AGPL-3.0 (OpenSSL-kivétellel)
+- **chiaki-ng**: a Chiaki továbbfejlesztett változata, AGPL-3.0
+- **Pylux**: a chiaki-ng iOS-re igazított változata (ForWard Technologies LLC), AGPL-3.0; a G-Sub ennek a motorját fordítja le (rögzített verzió: `engine/build-engine.sh`)
+- a motor beépített könyvtárai: Mbed TLS, curl, nanopb, Jerasure, GF-Complete, Opus, json-c, miniupnpc (a saját licencük szerint)
+
+A G-Sub felülete, szövegfelismerése, fordítási és tudásbázis-kezelő része, valamint a tévés G-Sub TV app saját fejlesztés.
+A PlayStation, a PS5 és a DualSense a Sony Interactive Entertainment védjegyei; a G-Sub nem kapcsolódik hozzájuk, és nem általuk jóváhagyott termék.
+A tudásbázisba betöltött feliratfájlok (pl. rajongói magyarítások) a fordítóik munkái: csak saját használatra valók, és nem részei ennek a tárolónak.
