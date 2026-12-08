@@ -9,16 +9,33 @@ struct StreamView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var controller = StreamController()
     @State private var loginPin = ""
+    @State private var editingRegions = false
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             VideoLayerView(layer: controller.displayLayer).ignoresSafeArea()
 
+            if !editingRegions {
+                SubtitleOverlay(dialogue: controller.dialogue, objective: controller.objective,
+                                style: store.style, showEnglish: store.showEnglish,
+                                objectiveEnabled: store.objectiveEnabled, objectiveRegion: store.objectiveRegion,
+                                canRetranslate: controller.canUseAI) { controller.retranslate($0) }
+                    .ignoresSafeArea()
+            }
+
             VStack {
                 HStack {
                     statusBadge
                     Spacer()
+                    Button {
+                        editingRegions.toggle()
+                    } label: {
+                        Image(systemName: editingRegions ? "checkmark.circle.fill" : "rectangle.dashed")
+                            .font(.title2)
+                    }
+                    .tint(.white)
+                    .accessibilityLabel(editingRegions ? "Sávok beállítása kész" : "Sávok beállítása")
                     Button {
                         controller.stop()
                         dismiss()
@@ -30,7 +47,15 @@ struct StreamView: View {
                 }
                 .padding()
                 Spacer()
-                subtitle
+            }
+
+            if editingRegions {
+                RegionEditor(dialogue: $store.dialogueRegion, objective: $store.objectiveRegion,
+                             objectiveEnabled: $store.objectiveEnabled, autoTrack: $store.autoTrack,
+                             dialogueText: controller.dialogue, objectiveText: controller.objective,
+                             detect: { await controller.detectRegionsNow() },
+                             done: { editingRegions = false })
+                    .ignoresSafeArea()
             }
 
             if controller.phase == .ended {
@@ -49,6 +74,14 @@ struct StreamView: View {
         }
         .statusBarHidden()
         .onAppear(perform: connect)
+        .onChange(of: store.dialogueRegion) { controller.dialogueRegion = $0 }
+        .onChange(of: store.objectiveRegion) { controller.objectiveRegion = $0 }
+        .onChange(of: store.objectiveEnabled) { controller.objectiveEnabled = $0 }
+        .onChange(of: store.autoTrack) { controller.autoTrack = $0 }
+        .onChange(of: editingRegions) { editing in
+            // Beállítás közben ne mozgassa a sávot az automatikus követés.
+            controller.autoTrack = !editing && store.autoTrack
+        }
         .onDisappear { controller.stop() }
         .alert("A konzol PIN-kódot kér", isPresented: Binding(get: { controller.phase == .needsPin }, set: { _ in })) {
             TextField("PIN-kód", text: $loginPin).keyboardType(.numberPad)
@@ -57,52 +90,6 @@ struct StreamView: View {
         } message: {
             Text(controller.message ?? "Add meg a Remote Play bejelentkezési PIN-kódot.")
         }
-    }
-
-    /// A magyar felirat (és kérésre alatta kicsiben az angol).
-    private var subtitle: some View {
-        VStack(spacing: 6) {
-            if !controller.hungarianText.isEmpty {
-                HStack(alignment: .center, spacing: 10) {
-                    Text(controller.hungarianText)
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .multilineTextAlignment(.center)
-                    if controller.canUseAI {
-                        Button {
-                            controller.retranslateCurrent()
-                        } label: {
-                            Image(systemName: "arrow.triangle.2.circlepath").font(.body.weight(.semibold))
-                        }
-                        .tint(.white.opacity(0.8))
-                        .disabled(controller.translating)
-                        .accessibilityLabel("Újrafordítás MI-vel")
-                    }
-                }
-            } else if controller.translating && !controller.englishText.isEmpty {
-                HStack(spacing: 8) {
-                    ProgressView().tint(.white)
-                    Text("Fordítás…").foregroundStyle(.white.opacity(0.8))
-                }
-            }
-            if !controller.englishText.isEmpty && (store.showEnglish || (controller.hungarianText.isEmpty && !controller.translating)) {
-                Text(controller.englishText)
-                    .font(controller.hungarianText.isEmpty ? .title3.weight(.semibold) : .footnote)
-                    .foregroundStyle(.white.opacity(controller.hungarianText.isEmpty ? 1 : 0.7))
-                    .multilineTextAlignment(.center)
-            }
-            if let error = controller.aiError {
-                Text(error).font(.caption).foregroundStyle(.orange).multilineTextAlignment(.center)
-            }
-        }
-        .padding(.horizontal, 14).padding(.vertical, 8)
-        .background(.black.opacity(hasSubtitle ? 0.75 : 0), in: RoundedRectangle(cornerRadius: 10))
-        .padding(.bottom, 24).padding(.horizontal)
-        .animation(.easeOut(duration: 0.15), value: controller.hungarianText)
-    }
-
-    private var hasSubtitle: Bool {
-        !controller.hungarianText.isEmpty || !controller.englishText.isEmpty || controller.aiError != nil
     }
 
     private var statusBadge: some View {
@@ -126,6 +113,13 @@ struct StreamView: View {
     private func connect() {
         guard let account = store.accountId else { return }
         let game = library.games.first { $0.id == store.selectedGameId }
+        controller.dialogueRegion = store.dialogueRegion
+        controller.objectiveRegion = store.objectiveRegion
+        controller.objectiveEnabled = store.objectiveEnabled
+        controller.autoTrack = store.autoTrack
+        controller.onRegionsChanged = { dialogue, _ in
+            if let dialogue { store.dialogueRegion = dialogue }
+        }
         controller.start(console: console, accountId: account, fullHD: store.fullHD,
                          game: game, library: library, ai: store.aiEnabled ? store.aiSettings : nil)
     }

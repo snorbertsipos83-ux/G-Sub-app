@@ -21,6 +21,26 @@ struct SavedConsole: Codable, Identifiable, Equatable {
     }
 }
 
+/// A magyar felirat megjelenése.
+struct SubtitleStyle: Codable, Equatable {
+    enum Placement: String, Codable, CaseIterable, Identifiable {
+        case overOriginal, custom
+        var id: String { rawValue }
+        var title: String { self == .overOriginal ? "Az eredeti helyén" : "Saját helyen" }
+    }
+    var placement: Placement = .overOriginal
+    /// Betűméret a kép magasságához viszonyítva (1 = az eredeti felirat méretével közel azonos).
+    var fontScale = 1.0
+    /// Saját helyen: a felirat függőleges közepe (0 = fent, 1 = lent).
+    var verticalPosition = 0.80
+    /// Saját helyen: a felirat szélessége a kép szélességéhez képest.
+    var width = 0.75
+    var backgroundOpacity = 0.8
+    var bold = true
+    var dialogueColor = "ffffff"
+    var objectiveColor = "ffd60a"
+}
+
 /// Az app adatai: PSN-azonosító, konzolok, beállítások.
 @MainActor
 final class AppStore: ObservableObject {
@@ -33,6 +53,11 @@ final class AppStore: ObservableObject {
     @Published var claudeModel = AIProvider.claude.defaultModel { didSet { save() } }
     @Published var openAIModel = AIProvider.openai.defaultModel { didSet { save() } }
     @Published var showEnglish = false { didSet { save() } }
+    @Published var dialogueRegion = ScreenRegion.dialogueDefault { didSet { save() } }
+    @Published var objectiveRegion = ScreenRegion.objectiveDefault { didSet { save() } }
+    @Published var objectiveEnabled = true { didSet { save() } }
+    @Published var autoTrack = true { didSet { save() } }
+    @Published var style = SubtitleStyle() { didSet { save() } }
 
     private let defaults = UserDefaults.standard
     private var loading = true
@@ -48,6 +73,14 @@ final class AppStore: ObservableObject {
         if let m = defaults.string(forKey: "claudeModel"), !m.isEmpty { claudeModel = m }
         if let m = defaults.string(forKey: "openAIModel"), !m.isEmpty { openAIModel = m }
         showEnglish = defaults.bool(forKey: "showEnglish")
+        if let data = defaults.data(forKey: "dialogueRegion"),
+           let r = try? JSONDecoder().decode(ScreenRegion.self, from: data) { dialogueRegion = r }
+        if let data = defaults.data(forKey: "objectiveRegion"),
+           let r = try? JSONDecoder().decode(ScreenRegion.self, from: data) { objectiveRegion = r }
+        if defaults.object(forKey: "objectiveEnabled") != nil { objectiveEnabled = defaults.bool(forKey: "objectiveEnabled") }
+        if defaults.object(forKey: "autoTrack") != nil { autoTrack = defaults.bool(forKey: "autoTrack") }
+        if let data = defaults.data(forKey: "subtitleStyle"),
+           let value = try? JSONDecoder().decode(SubtitleStyle.self, from: data) { style = value }
         loading = false
     }
 
@@ -79,5 +112,10 @@ final class AppStore: ObservableObject {
         defaults.set(claudeModel, forKey: "claudeModel")
         defaults.set(openAIModel, forKey: "openAIModel")
         defaults.set(showEnglish, forKey: "showEnglish")
+        defaults.set(try? JSONEncoder().encode(dialogueRegion), forKey: "dialogueRegion")
+        defaults.set(try? JSONEncoder().encode(objectiveRegion), forKey: "objectiveRegion")
+        defaults.set(objectiveEnabled, forKey: "objectiveEnabled")
+        defaults.set(autoTrack, forKey: "autoTrack")
+        defaults.set(try? JSONEncoder().encode(style), forKey: "subtitleStyle")
     }
 }

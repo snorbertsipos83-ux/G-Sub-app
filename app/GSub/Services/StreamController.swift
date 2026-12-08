@@ -2,6 +2,35 @@ import Foundation
 import AVFoundation
 import UIKit
 
+/// Egy feliratsáv (párbeszéd vagy feladat) állapota.
+@MainActor
+final class SubtitleChannel: ObservableObject {
+    enum Kind { case dialogue, objective }
+    let kind: Kind
+    /// A felismert angol szöveg.
+    @Published var english = ""
+    /// A kiírt magyar szöveg.
+    @Published var hungarian = ""
+    @Published var source: SubEntry.Source?
+    @Published var translating = false
+    @Published var error: String?
+    /// Hol van az eredeti angol szöveg a képen (ide kerül a magyar).
+    @Published var box: CGRect?
+
+    var lastSeen = ""
+    var handled = ""
+    var currentEntry: SubEntry?
+
+    init(kind: Kind) { self.kind = kind }
+
+    func reset() {
+        english = ""; hungarian = ""; source = nil; translating = false; error = nil; box = nil
+        lastSeen = ""; handled = ""; currentEntry = nil
+    }
+
+    var isEmpty: Bool { english.isEmpty && hungarian.isEmpty && error == nil && !translating }
+}
+
 /// Egy futó kapcsolat: kép, felirat-felismerés és magyar fordítás.
 @MainActor
 final class StreamController: ObservableObject {
@@ -9,15 +38,21 @@ final class StreamController: ObservableObject {
 
     @Published var phase: Phase = .idle
     @Published var message: String?
-    /// A felismert angol felirat.
-    @Published var englishText = ""
-    /// A kiírt magyar felirat.
-    @Published var hungarianText = ""
-    /// Honnan jött a magyar felirat (tudásbázis vagy MI).
-    @Published var hungarianSource: SubEntry.Source?
-    @Published var translating = false
-    @Published var aiError: String?
     @Published var knowledgeCount = 0
+
+    let dialogue = SubtitleChannel(kind: .dialogue)
+    let objective = SubtitleChannel(kind: .objective)
+
+    /// A kiolvasott sávok (a beállító nézet élőben módosíthatja).
+    var dialogueRegion = ScreenRegion.dialogueDefault
+    var objectiveRegion = ScreenRegion.objectiveDefault
+    var objectiveEnabled = true
+    /// A sávok automatikus követése (a felirat helyének figyelése).
+    var autoTrack = true
+    /// Jelzi a felületnek, ha az automatikus követés új sávokat talált.
+    var onRegionsChanged: ((ScreenRegion?, ScreenRegion?) -> Void)?
+    private var nextTrack = Date.distantPast
+    private var pendingDetection: RegionDetector.Result?
 
     let displayLayer = AVSampleBufferDisplayLayer()
     private var stream: GSStream?
@@ -29,9 +64,6 @@ final class StreamController: ObservableObject {
     private var index: SubtitleIndex?
     private var ai: AISettings?
     private var context: [LinePair] = []
-    private var lastSeen = ""
-    private var handled = ""
-    private var currentEntry: SubEntry?
     private var unsaved = 0
 
     init() {
@@ -46,11 +78,8 @@ final class StreamController: ObservableObject {
         self.game = game
         self.ai = ai
         context = []
-        lastSeen = ""
-        handled = ""
-        englishText = ""
-        hungarianText = ""
-        aiError = nil
+        dialogue.reset()
+        objective.reset()
         if let game {
             Task {
                 let entries = await Task.detached { library.loadEntries(game.id) }.value
@@ -101,10 +130,10 @@ final class StreamController: ObservableObject {
         UIApplication.shared.isIdleTimerDisabled = false
     }
 
-    /// Az éppen látható felirat újrafordítása MI-vel (ha rossz a meglévő fordítás).
-    func retranslateCurrent() {
-        guard !handled.isEmpty else { return }
-        translate(handled, force: true)
+    /// Az éppen látható szöveg újrafordítása MI-vel (ha rossz a meglévő fordítás).
+    func retranslate(_ channel: SubtitleChannel) {
+        guard !channel.handled.isEmpty else { return }
+        translate(channel.handled, in: channel, force: true)
     }
 
     var canUseAI: Bool { ai?.isUsable ?? false }
@@ -125,7 +154,7 @@ final class StreamController: ObservableObject {
         }
     }
 
-    /// Félmásodpercenként kiolvassa a feliratot a legutóbbi képkockából.
+    /// Félmásodpercenként kiolvassa a két sávot a legutóbbi képkockából.
     private func startReading() {
         readerTask?.cancel()
         readerTask = Task { [weak self] in
@@ -133,85 +162,132 @@ final class StreamController: ObservableObject {
                 try? await Task.sleep(nanoseconds: 450_000_000)
                 guard let self, let stream = self.stream,
                       let frame = stream.copyLatestFrame() else { continue }
-                let text = await Task.detached(priority: .userInitiated) {
-                    SubtitleReader.read(frame)
+                let dialogueRegion = self.dialogueRegion
+                let objectiveRegion = self.objectiveEnabled ? self.objectiveRegion : nil
+                let track = self.autoTrack && Date() >= self.nextTrack
+                if track { self.nextTrack = Date().addingTimeInterval(4) }
+                let result = await Task.detached(priority: .userInitiated) {
+                    () -> (SubtitleReader.Reading, SubtitleReader.Reading, [CGRect]?) in
+                    let d = SubtitleReader.read(frame, region: dialogueRegion)
+                    let o = objectiveRegion.map { SubtitleReader.read(frame, region: $0) } ?? .empty
+                    let boxes = track ? SubtitleReader.textBoxes(frame, in: RegionDetector.searchArea) : nil
+                    return (d, o, boxes)
                 }.value
                 guard !Task.isCancelled else { break }
-                self.process(text)
+                self.process(result.0, in: self.dialogue)
+                self.process(result.1, in: self.objective)
+                if let boxes = result.2 { self.follow(boxes) }
             }
         }
     }
 
-    /// Csak akkor dolgozunk egy feliraton, ha két egymást követő képen is ugyanaz (nem félig kiírt szöveg).
-    private func process(_ text: String) {
-        if text != englishText { englishText = text }
-        guard text == lastSeen else { lastSeen = text; return }
-        guard text != handled else { return }
-        handled = text
-        currentEntry = nil
+    /// Csak akkor dolgozunk egy szövegen, ha két egymást követő képen is ugyanaz (nem félig kiírt).
+    private func process(_ reading: SubtitleReader.Reading, in channel: SubtitleChannel) {
+        let text = reading.text
+        if text != channel.english { channel.english = text }
+        if let box = reading.box, box != channel.box { channel.box = box }
+        guard text == channel.lastSeen else { channel.lastSeen = text; return }
+        guard text != channel.handled else { return }
+        channel.handled = text
+        channel.currentEntry = nil
+        channel.error = nil
         if text.isEmpty {
-            hungarianText = ""
-            hungarianSource = nil
+            channel.hungarian = ""
+            channel.source = nil
             return
         }
         if let entry = index?.lookup(text) {
-            show(entry: entry, for: text)
-            remember(en: text, hu: entry.hu)
+            show(entry, for: text, in: channel)
+            if channel.kind == .dialogue { remember(en: text, hu: entry.hu) }
         } else {
-            hungarianText = ""
-            hungarianSource = nil
-            translate(text, force: false)
+            channel.hungarian = ""
+            channel.source = nil
+            translate(text, in: channel, force: false)
         }
     }
 
-    private func show(entry: SubEntry, for text: String) {
-        currentEntry = entry
+    private func show(_ entry: SubEntry, for text: String, in channel: SubtitleChannel) {
+        channel.currentEntry = entry
         let speaker = TextMatch.splitSpeaker(text).speaker
         let hu = entry.hu
-        hungarianText = (!speaker.isEmpty && !hu.hasPrefix(speaker)) ? speaker + hu : hu
-        hungarianSource = entry.source
+        channel.hungarian = (!speaker.isEmpty && !hu.hasPrefix(speaker)) ? speaker + hu : hu
+        channel.source = entry.source
     }
 
-    private func translate(_ text: String, force: Bool) {
+    private func translate(_ text: String, in channel: SubtitleChannel, force: Bool) {
         guard let ai, ai.isUsable else { return }
         // Túl rövid, zajos felismerést nem küldünk el.
-        let letters = text.filter(\.isLetter).count
-        guard letters >= 6 else { return }
-        let gameName = game?.name ?? "ismeretlen játék"
+        guard text.filter(\.isLetter).count >= 6 else { return }
+        var gameName = game?.name ?? "ismeretlen játék"
+        if channel.kind == .objective { gameName += " (ez egy küldetés-feladat, rövid felszólító mondatként fordítsd)" }
         let ctx = context
-        translating = true
-        aiError = nil
+        channel.translating = true
+        channel.error = nil
         Task {
             do {
                 let hu = try await AITranslator.translate(text, game: gameName, context: ctx, settings: ai)
-                translating = false
-                store(en: text, hu: hu, force: force)
+                channel.translating = false
+                store(en: text, hu: hu, in: channel, force: force)
             } catch {
-                translating = false
-                aiError = error.localizedDescription
+                channel.translating = false
+                channel.error = error.localizedDescription
             }
         }
     }
 
-    private func store(en text: String, hu: String, force: Bool) {
+    private func store(en text: String, hu: String, in channel: SubtitleChannel, force: Bool) {
         var entry: SubEntry
-        if force, let existing = currentEntry ?? index?.lookup(text) {
+        if force, let existing = channel.currentEntry ?? index?.lookup(text) {
             entry = existing
             if entry.originalHu == nil { entry.originalHu = entry.hu }
-            entry.hu = hu
+            entry.hu = TextMatch.splitSpeaker(hu).line
             entry.source = .revised
             index?.update(entry)
         } else {
-            let line = TextMatch.splitSpeaker(text).line
-            entry = SubEntry(en: line, hu: TextMatch.splitSpeaker(hu).line, source: .ai)
+            entry = SubEntry(en: TextMatch.splitSpeaker(text).line, hu: TextMatch.splitSpeaker(hu).line, source: .ai)
             if index == nil { index = SubtitleIndex(entries: []) }
             index?.append(entry)
         }
         knowledgeCount = index?.entries.count ?? 0
         unsaved += 1
         if unsaved >= 15 { saveKnowledge() }
-        remember(en: text, hu: hu)
-        if handled == text { show(entry: entry, for: text) }
+        if channel.kind == .dialogue { remember(en: text, hu: hu) }
+        if channel.handled == text { show(entry, for: text, in: channel) }
+    }
+
+    /// Automatikus követés: a párbeszédes felirat helyét figyeli. Ha két egymást követő keresés ugyanott talál
+    /// feliratot, oda igazítja a sávot. A feladat sávja fix helyen van, azt nem mozgatja.
+    private func follow(_ boxes: [CGRect]) {
+        let fixed = objectiveRegion.clamped
+        let objectiveRect = CGRect(x: fixed.x, y: fixed.y, width: fixed.width, height: fixed.height)
+        let candidates = objectiveEnabled ? boxes.filter { !objectiveRect.contains(CGPoint(x: $0.midX, y: $0.midY)) } : boxes
+        let found = RegionDetector.detect(from: candidates)
+        guard var newDialogue = found.dialogue else { return }
+        // A párbeszéd sávja ne lógjon bele a feladat sávjába.
+        if objectiveEnabled, newDialogue.y + newDialogue.height > fixed.y, newDialogue.y < fixed.y {
+            newDialogue.height = fixed.y - newDialogue.y
+        }
+        defer { pendingDetection = found }
+        guard let previous = pendingDetection?.dialogue, close(previous, newDialogue),
+              !close(dialogueRegion, newDialogue) else { return }
+        dialogueRegion = newDialogue
+        onRegionsChanged?(dialogueRegion, nil)
+    }
+
+    private func close(_ a: ScreenRegion, _ b: ScreenRegion) -> Bool {
+        abs(a.x - b.x) < 0.03 && abs(a.y - b.y) < 0.03 && abs(a.width - b.width) < 0.06 && abs(a.height - b.height) < 0.03
+    }
+
+    /// Egyszeri sávkeresés (a beállító nézet „Automatikus” gombjához): néhány képkockát elemez.
+    func detectRegionsNow() async -> RegionDetector.Result {
+        var boxes: [CGRect] = []
+        for _ in 0..<4 {
+            if let frame = stream?.copyLatestFrame() {
+                boxes += await Task.detached { SubtitleReader.textBoxes(frame, in: RegionDetector.searchArea) }.value
+            }
+            try? await Task.sleep(nanoseconds: 400_000_000)
+        }
+        return RegionDetector.detect(from: boxes)
     }
 
     private func remember(en: String, hu: String) {

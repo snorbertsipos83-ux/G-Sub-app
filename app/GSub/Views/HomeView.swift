@@ -81,12 +81,12 @@ struct HomeView: View {
                 }
 
                 Section("Beállítások") {
+                    NavigationLink("Felirat megjelenése") { SubtitleStyleView() }
                     Toggle("Full HD kép (élesebb felirat)", isOn: $store.fullHD)
-                    Toggle("Angol felirat is látszódjon", isOn: $store.showEnglish)
                 }
 
                 Section {
-                    Text("G-Sub 0.2 · Magyar felirat a tudásbázisból, ha nincs benne, MI-fordítással.")
+                    Text("G-Sub 0.3 · Magyar felirat az eredeti helyén: párbeszéd és feladat külön sávban.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
