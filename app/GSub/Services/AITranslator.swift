@@ -104,6 +104,34 @@ enum AITranslator {
         return result
     }
 
+    /// Több sor egyszerre fordítása (a gyűjtött, még fordítás nélküli sorokhoz).
+    static func translateBatch(_ lines: [String], game: String, settings: AISettings) async throws -> [String?] {
+        let input = lines.enumerated().map { ["i": $0.offset, "en": $0.element] as [String: Any] }
+        let json = String(decoding: try JSONSerialization.data(withJSONObject: input), as: UTF8.self)
+        let system = "Videojáték-feliratok profi magyar fordítója vagy. " + style
+        let user = """
+        Játék: \(game)
+        Fordítsd le magyarra az alábbi JSON-tömb angol szövegeit ("en"). A sorok egy játékból, nagyjából
+        a megjelenésük sorrendjében jönnek, így egymás szövegkörnyezetét adják.
+        Válaszolj KIZÁRÓLAG egy JSON-tömbbel, ugyanennyi elemmel, elemenként {"i": sorszám, "hu": "magyar fordítás"} formában.
+
+        \(json)
+        """
+        let answer = try await complete(system: system, user: user, settings: settings, maxTokens: 8000)
+        guard let start = answer.firstIndex(of: "["), let end = answer.lastIndex(of: "]"),
+              let data = String(answer[start...end]).data(using: .utf8),
+              let items = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            throw AIError.badFormat
+        }
+        var result = [String?](repeating: nil, count: lines.count)
+        for item in items {
+            guard let hu = item["hu"] as? String, !hu.isEmpty else { continue }
+            let index = (item["i"] as? Int) ?? (item["i"] as? NSNumber)?.intValue ?? -1
+            if result.indices.contains(index) { result[index] = clean(hu) }
+        }
+        return result
+    }
+
     /// A kulcs kipróbálása egy rövid kéréssel.
     static func test(settings: AISettings) async throws -> String {
         try await translate("Hey, you made it! Let's go.", game: "Teszt", context: [], settings: settings)

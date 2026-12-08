@@ -86,6 +86,11 @@ final class StreamController: ObservableObject {
     private var ai: AISettings?
     private var context: [LinePair] = []
     private var unsaved = 0
+    /// Játék közben kiolvasott eredeti sorok (normalizált angol szöveg szerint).
+    private var captured: [String: CapturedLine] = [:]
+    private var capturedLoaded = false
+    private var capturedDirty = 0
+    @Published var capturedCount = 0
 
     init() {
         displayLayer.videoGravity = .resizeAspect
@@ -99,9 +104,30 @@ final class StreamController: ObservableObject {
         self.game = game
         self.ai = ai
         context = []
+        captured = [:]
+        capturedLoaded = false
+        capturedDirty = 0
+        capturedCount = 0
         channels.forEach { $0.reset() }
         if let game {
             Task {
+                let lines = await Task.detached { library.loadCaptured(game.id) }.value
+                if self.game?.id == game.id {
+                    // Az új sorok (amik a betöltés előtt jöttek) megmaradnak.
+                    for line in lines {
+                        let key = TextMatch.normalize(line.en)
+                        if var current = self.captured[key] {
+                            current.count += line.count
+                            current.firstSeen = line.firstSeen
+                            current.hu = current.hu ?? line.hu
+                            self.captured[key] = current
+                        } else {
+                            self.captured[key] = line
+                        }
+                    }
+                    self.capturedLoaded = true
+                    self.capturedCount = self.captured.count
+                }
                 let entries = await Task.detached { library.loadEntries(game.id) }.value
                 let built = await Task.detached { SubtitleIndex(entries: entries) }.value
                 if self.game?.id == game.id {
@@ -224,6 +250,7 @@ final class StreamController: ObservableObject {
             // A fordítás még egy kicsit kint marad, hogy legyen idő elolvasni.
             let delay = max(0, 0.6 + Double(holdSeconds))
             channel.clearTask?.cancel()
+        capture(text, kind: channel.kind)
             channel.clearTask = Task { [weak channel] in
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
                 guard !Task.isCancelled, let channel, channel.handled.isEmpty else { return }
@@ -243,6 +270,7 @@ final class StreamController: ObservableObject {
                 if unsaved >= 15 { saveKnowledge() }
             }
             show(entry, for: text, in: channel)
+            capture(text, kind: channel.kind, hu: entry.hu)
             if channel.kind == .dialogue { remember(en: text, hu: entry.hu) }
         } else {
             if !channel.hungarian.isEmpty { channel.previous = channel.hungarian }
@@ -300,6 +328,7 @@ final class StreamController: ObservableObject {
         unsaved += 1
         if unsaved >= 15 { saveKnowledge() }
         if channel.kind == .dialogue { remember(en: text, hu: hu) }
+        capture(text, kind: channel.kind, hu: entry.hu)
         if channel.handled == text { show(entry, for: text, in: channel) }
     }
 
@@ -357,7 +386,38 @@ final class StreamController: ObservableObject {
         if context.count > 8 { context.removeFirst(context.count - 8) }
     }
 
+    /// Az eredeti angol sor elmentése a gyűjteménybe (a később lefordítandó nyelvi tudástárhoz).
+    private func capture(_ text: String, kind: ReadArea.Kind, hu: String? = nil) {
+        guard game != nil, text.filter(\.isLetter).count >= 3 else { return }
+        let line = TextMatch.splitSpeaker(text).line
+        let key = TextMatch.normalize(line)
+        guard !key.isEmpty else { return }
+        if var existing = captured[key] {
+            if let hu, existing.hu != hu { existing.hu = hu } else if hu == nil {
+                existing.count += 1
+                existing.lastSeen = Date()
+            }
+            captured[key] = existing
+        } else {
+            captured[key] = CapturedLine(en: line, kind: kind, hu: hu.map { TextMatch.splitSpeaker($0).line })
+            capturedCount = captured.count
+        }
+        capturedDirty += 1
+        if capturedDirty >= 20 { saveCaptured() }
+    }
+
+    private func saveCaptured() {
+        guard capturedDirty > 0, capturedLoaded, let library, let game else { return }
+        let lines = Array(captured.values)
+        capturedDirty = 0
+        Task.detached(priority: .utility) {
+            library.writeCaptured(lines, for: game.id)
+            _ = library.exportCaptured(game.id, name: game.name)
+        }
+    }
+
     private func saveKnowledge() {
+        saveCaptured()
         guard unsaved > 0, let library, let game, let index else { return }
         let entries = index.entries
         unsaved = 0

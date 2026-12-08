@@ -89,7 +89,7 @@ struct HomeView: View {
                 }
 
                 Section {
-                    Text("G-Sub 0.5.1 · Tetszőleges olvasási területek, beállítás élő játékképen.")
+                    Text("G-Sub 0.6 · Játék közben gyűjtött sorok, nyelvi tudástár játékonként.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }

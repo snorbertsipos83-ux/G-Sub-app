@@ -15,6 +15,19 @@ struct SubEntry: Codable, Identifiable, Equatable {
     var seen: Bool?
 }
 
+/// Játék közben kiolvasott eredeti (angol) sor: a nyelvi tudástár gyűjtéséhez.
+struct CapturedLine: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var en: String
+    /// Melyik fajta területről jött (felirat, feladat, tipp…).
+    var kind: ReadArea.Kind
+    var firstSeen = Date()
+    var lastSeen = Date()
+    var count = 1
+    /// A magyar fordítás, ha már van (tudásbázisból vagy MI-től).
+    var hu: String?
+}
+
 /// Egy játék a tudásbázisban.
 struct GameInfo: Codable, Identifiable, Equatable {
     var id = UUID()
@@ -182,6 +195,7 @@ final class GameLibrary: ObservableObject {
     func deleteGame(_ game: GameInfo) {
         games.removeAll { $0.id == game.id }
         try? FileManager.default.removeItem(at: entriesURL(game.id))
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent("\(game.id.uuidString).captured.json"))
         saveIndex()
     }
 
@@ -195,6 +209,36 @@ final class GameLibrary: ObservableObject {
     nonisolated func writeEntries(_ entries: [SubEntry], for id: UUID) {
         let url = folder.appendingPathComponent("\(id.uuidString).json")
         if let data = try? JSONEncoder().encode(entries) { try? data.write(to: url, options: .atomic) }
+    }
+
+    // MARK: Játék közben gyűjtött sorok
+
+    nonisolated func loadCaptured(_ id: UUID) -> [CapturedLine] {
+        let url = folder.appendingPathComponent("\(id.uuidString).captured.json")
+        guard let data = try? Data(contentsOf: url) else { return [] }
+        return (try? JSONDecoder().decode([CapturedLine].self, from: data)) ?? []
+    }
+
+    nonisolated func writeCaptured(_ lines: [CapturedLine], for id: UUID) {
+        let url = folder.appendingPathComponent("\(id.uuidString).captured.json")
+        if let data = try? JSONEncoder().encode(lines) { try? data.write(to: url, options: .atomic) }
+    }
+
+    /// A gyűjtött sorok CSV-fájlba (angol;magyar;fajta;hányszor), pl. táblázatkezelőben szerkesztéshez.
+    nonisolated func exportCaptured(_ id: UUID, name: String) -> URL? {
+        let lines = loadCaptured(id)
+        guard !lines.isEmpty else { return nil }
+        func q(_ s: String) -> String { "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
+        var csv = "en;hu;fajta;hanyszor\n"
+        for l in lines.sorted(by: { $0.firstSeen < $1.firstSeen }) {
+            csv += [q(l.en), q(l.hu ?? ""), l.kind.rawValue, String(l.count)].joined(separator: ";") + "\n"
+        }
+        let safe = name.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: "-")
+        // A telefon Fájlok appjában is látszik: Saját iPhone › G-Sub.
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let url = documents.appendingPathComponent("\(safe.isEmpty ? "jatek" : safe)-gyujtott-sorok.csv")
+        do { try Data(("\u{FEFF}" + csv).utf8).write(to: url, options: .atomic) } catch { return nil }
+        return url
     }
 
     func entries(for id: UUID) async -> [SubEntry] {
@@ -249,6 +293,25 @@ final class GameLibrary: ObservableObject {
         }.value
         updateCounts(id, count: result.0.count, revised: result.0.reduce(0) { $0 + ($1.source == .revised ? 1 : 0) })
         return (result.1, result.2)
+    }
+
+    /// MI-vel lefordított sorok felvétele (a meglévő fordításokat nem írja felül).
+    func importAIPairs(_ pairs: [LinePair], into id: UUID) async -> Int {
+        let result = await Task.detached(priority: .userInitiated) { () -> ([SubEntry], Int) in
+            var list = self.loadEntries(id)
+            var keys = Set(list.map { TextMatch.normalize($0.en) })
+            var added = 0
+            for pair in pairs {
+                let key = TextMatch.normalize(pair.en)
+                guard !key.isEmpty, keys.insert(key).inserted else { continue }
+                list.append(SubEntry(en: pair.en, hu: pair.hu, source: .ai, seen: true))
+                added += 1
+            }
+            self.writeEntries(list, for: id)
+            return (list, added)
+        }.value
+        updateCounts(id, count: result.0.count, revised: result.0.reduce(0) { $0 + ($1.source == .revised ? 1 : 0) })
+        return result.1
     }
 
     /// Az MI-javítások visszavonása: az eredeti fordítások visszaállítása.

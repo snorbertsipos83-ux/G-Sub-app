@@ -77,6 +77,10 @@ struct GameDetailView: View {
     @State private var seenOnly = true
     @State private var stats = (total: 0, unchecked: 0, seenUnchecked: 0)
     @State private var results: [SubEntry] = []
+    @State private var capturedStats = (total: 0, missing: 0)
+    @State private var exportURL: URL?
+    @State private var filling: Task<Void, Never>?
+    @State private var fillProgress = (done: 0, total: 0)
 
     private var game: GameInfo? { library.games.first { $0.id == gameId } }
 
@@ -139,6 +143,34 @@ struct GameDetailView: View {
                     Text("Az MI átnézi a meglévő fordításokat: kijavítja a félrefordításokat, és természetesebbé teszi a mondatokat. A már átnézett sorokat kihagyja, így bármikor leállíthatod és folytathatod. Az eredeti fordítás megmarad. Nagy fájlnál érdemes csak a játékban már előkerült sorokat javíttatni, az olcsó és gyors; az összes sor javítása sok pénzbe kerülhet.")
                 }
 
+                Section {
+                    LabeledContent("Összegyűjtött sorok", value: "\(capturedStats.total)")
+                    LabeledContent("Ebből fordítás nélkül", value: "\(capturedStats.missing)")
+                    if filling != nil {
+                        VStack(alignment: .leading) {
+                            ProgressView(value: Double(fillProgress.done), total: Double(max(fillProgress.total, 1)))
+                            Text("Fordítás: \(fillProgress.done) / \(fillProgress.total) sor").font(.caption)
+                        }
+                        Button("Leállítás", role: .destructive) { filling?.cancel() }
+                    } else {
+                        Button {
+                            fillMissing()
+                        } label: {
+                            Label("Hiányzó fordítások pótlása MI-vel", systemImage: "text.badge.plus")
+                        }
+                        .disabled(capturedStats.missing == 0 || working != nil)
+                    }
+                    if let exportURL {
+                        ShareLink(item: exportURL) {
+                            Label("Gyűjtött sorok mentése / megosztása (CSV)", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                } header: {
+                    Text("Játék közben gyűjtött sorok")
+                } footer: {
+                    Text("Játék közben az app minden kiolvasott eredeti angol sort elment ehhez a játékhoz, azokat is, amikhez még nincs fordítás. Ezekből bővül a játék nyelvi tudástára. A fájl a telefon Fájlok appjában is megtalálható: Saját iPhone › G-Sub. Táblázatkezelőben szerkeszthető, és a „Feliratfájl betöltése” gombbal visszatölthető.")
+                }
+
                 Section("Keresés a feliratok között") {
                     TextField("Angol vagy magyar szöveg, majd Enter", text: $search)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -158,7 +190,7 @@ struct GameDetailView: View {
         }
         .navigationTitle(game?.name ?? "Játék")
         .task { await reload() }
-        .onDisappear { revising?.cancel() }
+        .onDisappear { revising?.cancel(); filling?.cancel() }
         .fileImporter(isPresented: $importing,
                       allowedContentTypes: [.data, .text, .json, .commaSeparatedText, .tabSeparatedText, .plainText],
                       allowsMultipleSelection: true) { result in
@@ -201,6 +233,13 @@ struct GameDetailView: View {
             return (all.count, unchecked, seen)
         }.value
         stats = (counts.0, counts.1, counts.2)
+        let gid = gameId, name = game?.name ?? "jatek"
+        let info = await Task.detached { () -> (Int, Int, URL?) in
+            let lines = library.loadCaptured(gid)
+            return (lines.count, lines.filter { ($0.hu ?? "").isEmpty }.count, library.exportCaptured(gid, name: name))
+        }.value
+        capturedStats = (info.0, info.1)
+        exportURL = info.2
         preview = all
         if search.isEmpty { results = Array(all.prefix(40)) } else { runSearch() }
     }
@@ -236,6 +275,46 @@ struct GameDetailView: View {
                 working = nil
                 notice = error.localizedDescription
             }
+        }
+    }
+
+    /// A gyűjtött, de még fordítás nélküli sorok lefordítása MI-vel, részletekben; az eredmény a tudásbázisba kerül.
+    private func fillMissing() {
+        let settings = store.aiSettings
+        guard settings.isUsable else {
+            notice = "Előbb add meg az API-kulcsot a Fordítás beállításainál."
+            return
+        }
+        let gid = gameId, name = game?.name ?? "játék"
+        filling = Task {
+            var lines = await Task.detached { library.loadCaptured(gid) }.value
+            lines.sort { $0.firstSeen < $1.firstSeen }
+            let todo = lines.indices.filter { (lines[$0].hu ?? "").isEmpty }
+            fillProgress = (0, todo.count)
+            var newPairs: [LinePair] = []
+            var failures = 0
+            for chunk in stride(from: 0, to: todo.count, by: 30).map({ Array(todo[$0..<min($0 + 30, todo.count)]) }) {
+                if Task.isCancelled { break }
+                do {
+                    let hu = try await AITranslator.translateBatch(chunk.map { lines[$0].en }, game: name, settings: settings)
+                    for (offset, index) in chunk.enumerated() {
+                        guard let text = hu[offset] else { continue }
+                        lines[index].hu = text
+                        newPairs.append(LinePair(en: lines[index].en, hu: text))
+                    }
+                    let snapshot = lines
+                    await Task.detached { library.writeCaptured(snapshot, for: gid) }.value
+                    fillProgress.done += chunk.count
+                    failures = 0
+                } catch {
+                    failures += 1
+                    if failures >= 3 { notice = "A fordítás megállt: \(error.localizedDescription)"; break }
+                }
+            }
+            if !newPairs.isEmpty { _ = await library.importAIPairs(newPairs, into: gid) }
+            if notice == nil { notice = "\(newPairs.count) új fordítás került a tudásbázisba." }
+            filling = nil
+            await reload()
         }
     }
 
