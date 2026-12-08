@@ -67,7 +67,7 @@ private struct ChannelLayer: View {
                 }
                 if !channel.isEmpty || (style.showPrevious && !channel.previous.isEmpty) {
                     let scale = channel.kind == .dialogue || channel.kind == .objective ? 1.0 : 0.8
-                    let fontSize = max(10, video.height * 0.038 * style.fontScale * scale)
+                    let fontSize = max(5, video.height * 0.038 * style.fontScale * scale)
                     let frame = layout()
                     ChannelBubble(channel: channel, color: hexColor(channel.area.color), fontSize: fontSize, style: style,
                                   showEnglish: showEnglish, canRetranslate: canRetranslate, retranslate: retranslate)
