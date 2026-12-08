@@ -1,0 +1,49 @@
+#!/bin/bash
+# G-Sub: a Chiaki Remote Play motor lefordítása iPhone-ra (arm64, eszköz).
+# Kimenet: engine/out/lib/libchiaki_complete.a és engine/out/include
+# Csak macOS-en fut (Xcode szükséges). A GitHub Actions ezt hívja.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+# A Chiaki motor iOS-re igazított változata (chiaki-ng alapú), rögzített verzióval.
+ENGINE_REPO="https://github.com/ForWard-Technologies-LLC/Pylux"
+ENGINE_SHA="ca87a49a12bab071948f565ca53ffdad790775d3"
+TOOLCHAIN_URL="https://raw.githubusercontent.com/leetal/ios-cmake/4.5.0/ios.toolchain.cmake"
+
+SRC="$HERE/src"
+OUT="$HERE/out"
+BUILD="$SRC/ios/build-iphoneos"
+
+if [ ! -d "$SRC/.git" ]; then
+    rm -rf "$SRC"
+    git init -q "$SRC"
+    git -C "$SRC" remote add origin "$ENGINE_REPO"
+    git -C "$SRC" fetch -q --depth 1 origin "$ENGINE_SHA"
+    git -C "$SRC" checkout -q FETCH_HEAD
+    # Csak a motorhoz szükséges almodulok.
+    git -C "$SRC" submodule update --init --depth 1 \
+        third-party/nanopb third-party/jerasure third-party/gf-complete third-party/curl
+fi
+
+curl -fsSL -o "$SRC/ios/ios.toolchain.cmake" "$TOOLCHAIN_URL"
+
+cmake -S "$SRC/ios" -B "$BUILD" -G Ninja \
+    -DCMAKE_TOOLCHAIN_FILE="$SRC/ios/ios.toolchain.cmake" \
+    -DPLATFORM=OS64 \
+    -DDEPLOYMENT_TARGET=16.0 \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DUSE_LIBIDN2=OFF \
+    -DCURL_USE_LIBPSL=OFF \
+    -DUSE_NGHTTP2=OFF \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+cmake --build "$BUILD" --config Release --target chiaki-lib
+
+rm -rf "$OUT"
+mkdir -p "$OUT/lib" "$OUT/include"
+find "$BUILD" -name "*.a" -print0 | xargs -0 libtool -static -o "$OUT/lib/libchiaki_complete.a"
+cp -R "$SRC/lib/include/chiaki" "$OUT/include/"
+# A fordításkor generált config.h az irányadó.
+GENERATED="$(find "$BUILD" -path '*include/chiaki/config.h' | head -1)"
+if [ -n "$GENERATED" ]; then cp "$GENERATED" "$OUT/include/chiaki/config.h"; fi
+echo "Kész: $OUT"
+ls -la "$OUT/lib"

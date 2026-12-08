@@ -1,0 +1,44 @@
+name: GSub
+options:
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  GSub:
+    type: application
+    platform: iOS
+    sources:
+      - path: GSub
+        excludes:
+          - Info.plist
+    settings:
+      base:
+        PRODUCT_NAME: G-Sub
+        PRODUCT_BUNDLE_IDENTIFIER: hu.gsub.app
+        INFOPLIST_FILE: GSub/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_OBJC_BRIDGING_HEADER: GSub/Bridge/GSub-Bridging-Header.h
+        HEADER_SEARCH_PATHS: $(SRCROOT)/../engine/out/include
+        LIBRARY_SEARCH_PATHS: $(SRCROOT)/../engine/out/lib
+        CLANG_ENABLE_OBJC_ARC: YES
+        CODE_SIGN_STYLE: Automatic
+        OTHER_LDFLAGS:
+          - -lchiaki_complete
+          - -lz
+          - -framework Security
+          - -framework CoreServices
+          - -framework SystemConfiguration
+          - -framework VideoToolbox
+          - -framework CoreMedia
+          - -framework AVFoundation
+          - -framework Vision
+          - -framework WebKit
+schemes:
+  GSub:
+    build:
+      targets:
+        GSub: all

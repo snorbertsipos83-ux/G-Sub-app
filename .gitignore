@@ -1,0 +1,8 @@
+engine/src/
+engine/out/
+app/build/
+app/build.log
+app/GSub.xcodeproj/
+app/Payload/
+*.ipa
+.DS_Store

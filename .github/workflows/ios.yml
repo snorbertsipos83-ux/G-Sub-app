@@ -1,0 +1,65 @@
+name: G-Sub iPhone
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gsub-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Eszközök telepítése
+        run: |
+          brew install cmake ninja protobuf@29 xcodegen || true
+          echo "$(brew --prefix)/opt/protobuf@29/bin" >> "$GITHUB_PATH"
+          pip3 install --user --break-system-packages 'protobuf>=5,<6' setuptools
+
+      - name: Motor gyorsítótár
+        id: engine-cache
+        uses: actions/cache@v4
+        with:
+          path: engine/out
+          key: engine-${{ runner.os }}-${{ hashFiles('engine/build-engine.sh') }}
+
+      - name: Chiaki motor fordítása iPhone-ra
+        if: steps.engine-cache.outputs.cache-hit != 'true'
+        run: bash engine/build-engine.sh
+
+      - name: App fordítása (aláírás nélkül)
+        working-directory: app
+        run: |
+          xcodegen generate
+          xcodebuild -project GSub.xcodeproj -scheme GSub -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build > build.log 2>&1 || {
+              grep -E "error:|Undefined symbol|ld: " build.log | sort -u | head -150
+              tail -n 60 build.log
+              exit 1
+            }
+          test -d build/Build/Products/Release-iphoneos/G-Sub.app
+
+      - name: IPA csomagolása
+        working-directory: app
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/G-Sub.app Payload/
+          zip -qry G-Sub.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: G-Sub-iPhone
+          path: app/G-Sub.ipa
+          if-no-files-found: error
