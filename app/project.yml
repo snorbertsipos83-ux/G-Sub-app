@@ -5,8 +5,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.6.1"
-    CURRENT_PROJECT_VERSION: "8"
+    MARKETING_VERSION: "0.6.2"
+    CURRENT_PROJECT_VERSION: "9"
 targets:
   GSub:
     type: application
@@ -19,6 +19,7 @@ targets:
       base:
         PRODUCT_NAME: G-Sub
         PRODUCT_BUNDLE_IDENTIFIER: hu.gsub.app
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_FILE: GSub/Info.plist
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_OBJC_BRIDGING_HEADER: GSub/Bridge/GSub-Bridging-Header.h

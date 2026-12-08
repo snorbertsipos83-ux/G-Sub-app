@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2a1458"/>
+      <stop offset="1" stop-color="#0d0a24"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.42" r="0.55">
+      <stop offset="0" stop-color="#7b3fe4" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#7b3fe4" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bubble" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e9e3ff"/>
+    </linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.6" stop-color="#ece8f7"/>
+      <stop offset="1" stop-color="#c9c1e3"/>
+    </linearGradient>
+    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3a2470"/>
+      <stop offset="1" stop-color="#1c1040"/>
+    </linearGradient>
+    <radialGradient id="stick" cx="0.4" cy="0.35" r="0.7">
+      <stop offset="0" stop-color="#5b5470"/>
+      <stop offset="1" stop-color="#15121f"/>
+    </radialGradient>
+    <radialGradient id="btn" cx="0.35" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#b9b0d6"/>
+    </radialGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#9b5cff"/>
+      <stop offset="1" stop-color="#ff5ca8"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="180%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#000" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <rect width="1024" height="1024" fill="url(#glow)"/>
+  <!-- szövegbuborék -->
+  <path d="M260 120 H764 A110 110 0 0 1 874 230 V540 A110 110 0 0 1 764 650 H430 L300 740 L318 650 H260 A110 110 0 0 1 150 540 V230 A110 110 0 0 1 260 120 Z" fill="url(#bubble)"/>
+  <text x="512" y="510" text-anchor="middle" font-family="Archivo Black" font-size="400" fill="#2a1458">G</text>
+  <g transform="translate(512 840)" filter="url(#shadow)">
+    <path d="M-120 -78 C-70 -92 -40 -84 0 -84 C40 -84 70 -92 120 -78 C185 -60 228 0 240 62 C250 112 232 146 198 146 C168 146 148 118 128 92 C114 74 96 66 74 66 H-74 C-96 66 -114 74 -128 92 C-148 118 -168 146 -198 146 C-232 146 -250 112 -240 62 C-228 0 -185 -60 -120 -78 Z" fill="url(#body)"/>
+    <path d="M-92 -60 C-50 -70 50 -70 92 -60 C112 -30 112 30 92 52 H-92 C-112 30 -112 -30 -92 -60 Z" fill="url(#plate)"/>
+    <rect x="-60" y="-50" width="120" height="8" rx="4" fill="url(#accent)"/>
+    <g transform="translate(-158 -4)">
+      <rect x="-30" y="-10" width="60" height="20" rx="6" fill="#2a1458"/>
+      <rect x="-10" y="-30" width="20" height="60" rx="6" fill="#2a1458"/>
+    </g>
+    <g transform="translate(158 -4)">
+      <circle cx="0" cy="-24" r="12" fill="url(#btn)" stroke="#2a1458" stroke-width="4"/>
+      <circle cx="0" cy="24" r="12" fill="url(#btn)" stroke="#2a1458" stroke-width="4"/>
+      <circle cx="-24" cy="0" r="12" fill="url(#btn)" stroke="#2a1458" stroke-width="4"/>
+      <circle cx="24" cy="0" r="12" fill="url(#btn)" stroke="#2a1458" stroke-width="4"/>
+    </g>
+    <circle cx="-56" cy="22" r="27" fill="#2a1458"/>
+    <circle cx="-56" cy="22" r="21" fill="url(#stick)"/>
+    <circle cx="56" cy="22" r="27" fill="#2a1458"/>
+    <circle cx="56" cy="22" r="21" fill="url(#stick)"/>
+  </g>
+</svg>
