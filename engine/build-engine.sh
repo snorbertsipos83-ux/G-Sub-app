@@ -25,12 +25,16 @@ if [ ! -d "$SRC/.git" ]; then
         third-party/nanopb third-party/jerasure third-party/gf-complete third-party/curl
 fi
 
+# A motor CMake-je a gép típusától függően 12.0-ra vagy 13.0-ra állítja a minimális verziót;
+# a toolchainnek ugyanezt kell kapnia, különben a fordító ütköző kapcsolók miatt leáll.
+if [ "$(uname -m)" = "arm64" ]; then MIN_IOS="13.0"; else MIN_IOS="12.0"; fi
+
 curl -fsSL -o "$SRC/ios/ios.toolchain.cmake" "$TOOLCHAIN_URL"
 
 cmake -S "$SRC/ios" -B "$BUILD" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$SRC/ios/ios.toolchain.cmake" \
     -DPLATFORM=OS64 \
-    -DDEPLOYMENT_TARGET=16.0 \
+    -DDEPLOYMENT_TARGET="$MIN_IOS" \
     -DCMAKE_BUILD_TYPE=Release \
     -DUSE_LIBIDN2=OFF \
     -DCURL_USE_LIBPSL=OFF \
