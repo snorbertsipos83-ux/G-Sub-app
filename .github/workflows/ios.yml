@@ -6,6 +6,10 @@ on:
     paths-ignore:
       - 'tv/**'
       - '.github/workflows/tv.yml'
+      - 'phone/**'
+      - '.github/workflows/android.yml'
+      - 'engine/fetch-engine.sh'
+      - '.github/screenshots-request'
   workflow_dispatch:
 
 permissions:
