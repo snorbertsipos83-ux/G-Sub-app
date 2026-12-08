@@ -32,6 +32,31 @@ enum TextMatch {
         return (String(text[range]), String(text[range.upperBound...]))
     }
 
+    /// Egy kontrollergomb helye a fordításban.
+    static let buttonMark = "◆"
+    /// A képen gombikonként felismert szövegek (ezek nem számítanak bele az összevetésbe).
+    private static let buttonWords: Set<Substring> = ["l1", "l2", "l3", "r1", "r2", "r3"]
+
+    /// A képről olvasott gombok ("L2", "R1"…), sorrendben.
+    static func buttons(in text: String) -> [String] {
+        text.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+            .filter { buttonWords.contains(Substring($0.lowercased())) }
+            .map { $0.uppercased() }
+    }
+
+    /// A fordításban lévő gombjelölők kitöltése a képen látott gombokkal (ha nincs, kimarad).
+    static func fillButtons(_ hu: String, from english: String) -> String {
+        guard hu.contains(buttonMark) else { return hu }
+        var found = buttons(in: english).makeIterator()
+        var out = ""
+        for ch in hu {
+            if String(ch) == buttonMark { out += found.next() ?? "" } else { out.append(ch) }
+        }
+        return out.replacingOccurrences(of: "\\s{2,}", with: " ", options: .regularExpression)
+            .replacingOccurrences(of: " ([.,!?])", with: "$1", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+    }
+
     static func normalize(_ text: String) -> String {
         let folded = splitSpeaker(text).line
             .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
@@ -49,7 +74,8 @@ enum TextMatch {
                 lastSpace = true
             }
         }
-        return out.trimmingCharacters(in: .whitespaces)
+        // A gombikonok ("L2" stb.) ne rontsák az egyezést: a fájlban ezek helyén csak jelölő van.
+        return out.split(separator: " ").filter { !buttonWords.contains($0) }.joined(separator: " ")
     }
 
     static func words(_ normalized: String) -> [Substring] {

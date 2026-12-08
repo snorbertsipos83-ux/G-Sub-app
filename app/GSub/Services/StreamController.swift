@@ -255,7 +255,7 @@ final class StreamController: ObservableObject {
     private func show(_ entry: SubEntry, for text: String, in channel: SubtitleChannel) {
         channel.currentEntry = entry
         let speaker = TextMatch.splitSpeaker(text).speaker
-        let hu = entry.hu
+        let hu = TextMatch.fillButtons(entry.hu, from: text)
         let line = (!speaker.isEmpty && !hu.hasPrefix(speaker)) ? speaker + hu : hu
         if !channel.hungarian.isEmpty, channel.hungarian != line { channel.previous = channel.hungarian }
         channel.hungarian = line

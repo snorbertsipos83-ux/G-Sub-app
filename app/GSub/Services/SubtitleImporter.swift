@@ -240,7 +240,9 @@ enum SubtitleImporter {
     private static func tidy(_ value: String) -> String {
         var v = value
         if v.contains("~") {
-            v = v.replacingOccurrences(of: "~n~", with: " ")
+            // A gombok helye (pl. "~INPUT_AIM~") jelölőként megmarad: játék közben a képről olvasott gomb kerül a helyére.
+            v = v.replacingOccurrences(of: "~INPUT_[A-Za-z0-9_]+~", with: " \(TextMatch.buttonMark) ", options: .regularExpression)
+                .replacingOccurrences(of: "~n~", with: " ")
                 .replacingOccurrences(of: "~[^~\\s]{1,40}~", with: "", options: .regularExpression)
         }
         if v.contains("<") { v = v.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression) }
