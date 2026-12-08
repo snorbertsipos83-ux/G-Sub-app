@@ -57,7 +57,7 @@ object SubtitleImporter {
                 val name = e.name.substringAfterLast('/')
                 if (!e.isDirectory && !name.startsWith(".") && !e.name.contains("__MACOSX")) {
                     val ext = name.substringAfterLast('.', "").lowercase()
-                    if (ext in setOf("txt", "csv", "tsv", "json", "po", "srt", "ini", "lang", "")) out.add(InFile(name, zip.readBytes()))
+                    if (ext in setOf("txt", "csv", "tsv", "json", "po", "srt", "ini", "lang", "xml", "")) out.add(InFile(name, zip.readBytes()))
                 }
             }
         }
@@ -139,6 +139,7 @@ object SubtitleImporter {
 
     private fun keyed(text: String, ext: String): List<Pair<String, String>> {
         if (ext == "srt" || text.contains("-->")) return srt(text)
+        if (text.contains("<String id=")) return xmlStrings(text)
         if (ext == "json") {
             val root = runCatching { Json.parseToJsonElement(text) }.getOrNull()
             if (root is JsonObject) return root.mapNotNull { (k, v) -> v.str()?.let { k to it } }
@@ -159,6 +160,13 @@ object SubtitleImporter {
         }
         return lines.mapIndexedNotNull { i, l -> l.trim().takeIf { it.isNotEmpty() }?.let { "#$i" to it } }
     }
+
+    /** Rockstar-féle szövegtábla (pl. RDR2 fordítások): <String id="0x0001B945">szöveg</String> */
+    private fun xmlStrings(text: String): List<Pair<String, String>> =
+        Regex("<String id=\"([^\"]+)\"\\s*>([\\s\\S]*?)</String>").findAll(text).map { m ->
+            m.groupValues[1].lowercase() to m.groupValues[2].replace("&lt;", "<").replace("&gt;", ">")
+                .replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
+        }.toList()
 
     private fun srt(text: String): List<Pair<String, String>> =
         text.replace("\r\n", "\n").split("\n\n").mapNotNull { block ->

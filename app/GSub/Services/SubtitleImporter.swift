@@ -126,6 +126,7 @@ enum SubtitleImporter {
 
     private static func keyed(_ text: String, ext: String) -> [(key: String, value: String)] {
         if ext == "srt" || text.contains("-->") { return srt(text) }
+        if text.contains("<String id=") { return xmlStrings(text) }
         if ext == "json", let object = try? JSONSerialization.jsonObject(with: Data(text.utf8)), let dict = object as? [String: Any] {
             return dict.compactMap { key, value in (value as? String).map { (key, $0) } }
         }
@@ -150,6 +151,19 @@ enum SubtitleImporter {
         return lines.enumerated().compactMap { index, line in
             let value = line.trimmingCharacters(in: .whitespaces)
             return value.isEmpty ? nil : ("#\(index)", value)
+        }
+    }
+
+    /// Rockstar-féle szövegtábla (pl. RDR2 fordítások): <String id="0x0001B945">szöveg</String>
+    private static func xmlStrings(_ text: String) -> [(key: String, value: String)] {
+        guard let regex = try? NSRegularExpression(pattern: "<String id=\"([^\"]+)\"\\s*>([\\s\\S]*?)</String>") else { return [] }
+        let ns = text as NSString
+        return regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).map { m in
+            let value = ns.substring(with: m.range(at: 2))
+                .replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">")
+                .replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&apos;", with: "'")
+                .replacingOccurrences(of: "&amp;", with: "&")
+            return (ns.substring(with: m.range(at: 1)).lowercased(), value)
         }
     }
 
