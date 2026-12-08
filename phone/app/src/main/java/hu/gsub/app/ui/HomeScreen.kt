@@ -72,7 +72,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-const val VERSION_TEXT = "G-Sub 0.14 Android · Területenként külön betűméret és fordításhely."
+const val VERSION_TEXT = "G-Sub 0.15 Android · Területenként külön betűméret és fordításhely."
 
 @Composable
 fun HomeScreen(nav: Nav, connect: (SavedConsole) -> Unit) {

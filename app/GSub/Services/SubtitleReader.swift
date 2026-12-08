@@ -6,21 +6,27 @@ import UIKit
 
 /// A beszélő nevének színe a kiolvasott képpontokból (RGBA).
 enum SpeakerColor {
+    /// A szöveg színe: a telített (színes) és elég világos képpontok átlaga. Ha alig van színes képpont, a szöveg fehér/szürke → nil.
     static func estimate(pixels: [UInt8], count: Int) -> String? {
-        var samples: [(v: Int, r: Int, g: Int, b: Int)] = []
+        var colored: [(r: Int, g: Int, b: Int)] = []
+        var bright = 0
         for i in 0..<count {
             let r = Int(pixels[i * 4]), g = Int(pixels[i * 4 + 1]), b = Int(pixels[i * 4 + 2])
-            samples.append((max(r, g, b), r, g, b))
+            let mx = max(r, g, b), mn = min(r, g, b)
+            guard mx > 90 else { continue }
+            bright += 1
+            if Double(mx - mn) / Double(mx) > 0.35 { colored.append((r, g, b)) }
         }
-        // A betűk a legvilágosabb képpontok (a háttér és az árnyék sötétebb).
-        let bright = samples.filter { $0.v > 120 }.sorted { $0.v > $1.v }
-        guard bright.count >= 6 else { return nil }
-        let top = bright.prefix(max(6, bright.count / 4))
+        // Legalább a világos képpontok ötöde legyen színes (különben fehér a név, és csak a háttér színes).
+        guard colored.count >= 6, colored.count * 5 >= bright else { return nil }
+        // A legtelítettebb fele számít (a betűk közepe), az élek elmosódott színe nem.
+        let sorted = colored.sorted { (max($0.r, $0.g, $0.b) - min($0.r, $0.g, $0.b)) > (max($1.r, $1.g, $1.b) - min($1.r, $1.g, $1.b)) }
+        let top = sorted.prefix(max(6, sorted.count / 2))
         let r = top.map(\.r).reduce(0, +) / top.count, g = top.map(\.g).reduce(0, +) / top.count, b = top.map(\.b).reduce(0, +) / top.count
-        let mx = max(r, g, b), mn = min(r, g, b)
-        // Fehér vagy szürke: nincs külön szín.
-        guard mx > 0, Double(mx - mn) / Double(mx) > 0.28 else { return nil }
-        return String(format: "%02x%02x%02x", r, g, b)
+        // Kicsit élénkítjük, hogy a fekete dobozon is jól látsszon.
+        let m = max(r, g, b, 1)
+        let k = min(255.0 / Double(m), 1.25)
+        return String(format: "%02x%02x%02x", min(255, Int(Double(r) * k)), min(255, Int(Double(g) * k)), min(255, Int(Double(b) * k)))
     }
 }
 
@@ -87,9 +93,15 @@ enum SubtitleReader {
             guard let candidate = observation.topCandidates(1).first, candidate.confidence > 0.4 else { return nil }
             var speaker: CGRect?
             let text = candidate.string
-            if let r = text.range(of: "^[A-Z][A-Za-z0-9 .'\\-]{0,28}:", options: .regularExpression),
-               let box = try? candidate.boundingBox(for: r) {
-                speaker = toImage(box.boundingBox)
+            if let r = text.range(of: "^[A-Z][A-Za-z0-9 .'\\-]{0,28}:", options: .regularExpression) {
+                if let box = try? candidate.boundingBox(for: r) {
+                    speaker = toImage(box.boundingBox)
+                } else {
+                    // Ha a Vision nem adja meg a név helyét, a sor elejéből becsüljük (betűszám arányában).
+                    let full = toImage(observation.boundingBox)
+                    let share = Double(text.distance(from: text.startIndex, to: r.upperBound)) / Double(max(text.count, 1))
+                    speaker = CGRect(x: full.minX, y: full.minY, width: full.width * share, height: full.height)
+                }
             }
             return (text, toImage(observation.boundingBox), speaker)
         }

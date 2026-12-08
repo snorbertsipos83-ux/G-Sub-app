@@ -28,14 +28,22 @@ object SubtitleReader {
         if (w < 4 || h < 4) return null
         val small = Bitmap.createScaledBitmap(Bitmap.createBitmap(frame, x, y, w, h), 48, 12, true)
         val px = IntArray(48 * 12); small.getPixels(px, 0, 48, 0, 0, 48, 12)
-        val bright = px.map { Triple((it shr 16) and 255, (it shr 8) and 255, it and 255) }
-            .filter { maxOf(it.first, it.second, it.third) > 120 }.sortedByDescending { maxOf(it.first, it.second, it.third) }
-        if (bright.size < 6) return null
-        val top = bright.take(maxOf(6, bright.size / 4))
+        // A telített (színes) és elég világos képpontok; ha alig van ilyen, a név fehér/szürke.
+        var bright = 0
+        val colored = ArrayList<Triple<Int, Int, Int>>()
+        for (p in px) {
+            val r = (p shr 16) and 255; val g = (p shr 8) and 255; val b = p and 255
+            val mx = maxOf(r, g, b); val mn = minOf(r, g, b)
+            if (mx <= 90) continue
+            bright++
+            if ((mx - mn).toDouble() / mx > 0.35) colored.add(Triple(r, g, b))
+        }
+        if (colored.size < 6 || colored.size * 5 < bright) return null
+        val top = colored.sortedByDescending { maxOf(it.first, it.second, it.third) - minOf(it.first, it.second, it.third) }
+            .take(maxOf(6, colored.size / 2))
         val rr = top.sumOf { it.first } / top.size; val gg = top.sumOf { it.second } / top.size; val bb = top.sumOf { it.third } / top.size
-        val mx = maxOf(rr, gg, bb); val mn = minOf(rr, gg, bb)
-        if (mx == 0 || (mx - mn).toDouble() / mx <= 0.28) return null
-        return "%02x%02x%02x".format(rr, gg, bb)
+        val k = minOf(255.0 / maxOf(rr, gg, bb, 1), 1.25)
+        return "%02x%02x%02x".format(minOf(255, (rr * k).toInt()), minOf(255, (gg * k).toInt()), minOf(255, (bb * k).toInt()))
     }
 
     /** A megadott terület sorai, a teljes képhez viszonyítva. Háttérszálon hívandó. */
@@ -60,6 +68,11 @@ object SubtitleReader {
                 val els = line.elements
                 val end = els.take(4).indexOfFirst { it.text.endsWith(":") }
                 if (end >= 0) speaker = els.take(end + 1).mapNotNull { it.boundingBox?.let(::norm) }.reduceOrNull { a, c -> a.union(c) }
+                if (speaker == null) {
+                    // A sor elejéből becsüljük (betűszám arányában).
+                    val share = (line.text.indexOf(':') + 1).toDouble() / maxOf(line.text.length, 1)
+                    speaker = NRect(rect.x, rect.y, rect.w * share, rect.h)
+                }
             }
             if (rect.h < minHeight) null else Line(line.text, rect, speaker)
         }
