@@ -70,7 +70,9 @@ final class OverlayView extends View {
 
             RectF cover = null;
             float maxWidth, centerX, bottom;
-            boolean fitted = s.matchOriginal && it.lh > 0 && it.bx >= 0 && !("dialogue".equals(it.kind) && s.custom);
+            boolean ownPlace = it.px >= 0;
+            boolean customPlace = !it.inArea && !it.atOriginal && (ownPlace || ("dialogue".equals(it.kind) && s.custom));
+            boolean fitted = s.matchOriginal && it.lh > 0 && it.bx >= 0 && !customPlace && !it.inArea;
             if (fitted) {
                 // Az eredeti angol felirathoz igazítva: ugyanakkora betű, ugyanabban a sávban,
                 // legfeljebb eggyel több sorban; ha így sem fér el, kicsit kisebb betű (legfeljebb 60%-ig).
@@ -95,10 +97,16 @@ final class OverlayView extends View {
                 maxWidth = Math.min(Math.max(cover.width(), Math.min(cover.width() * 1.25f, it.aw * W)), W);
                 centerX = cover.centerX();
                 bottom = cover.bottom;
-            } else if ("dialogue".equals(it.kind) && s.custom) {
-                maxWidth = W * s.width;
-                centerX = W * s.horizontalPosition;
-                bottom = H * s.verticalPosition + H * 0.04f;
+            } else if (it.inArea) {
+                // Pontosan az olvasási dobozban: a doboz kitölti a területet, a szöveg benne középen.
+                cover = new RectF(it.ax * W, it.ay * H, (it.ax + it.aw) * W, (it.ay + it.ah) * H);
+                maxWidth = cover.width();
+                centerX = cover.centerX();
+                bottom = cover.bottom;
+            } else if (customPlace) {
+                maxWidth = W * (ownPlace ? it.pw : s.width);
+                centerX = W * (ownPlace ? it.px : s.horizontalPosition);
+                bottom = H * (ownPlace ? it.py : s.verticalPosition) + H * 0.04f;
             } else {
                 float bx = it.bx, by = it.by, bw = it.bw, bh = it.bh;
                 if (bx < 0) { bx = it.ax + it.aw * 0.2f; bw = it.aw * 0.6f; bh = 0.04f; by = it.ay + it.ah - 0.05f; }

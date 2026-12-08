@@ -270,6 +270,31 @@ struct ReadArea: Codable, Identifiable, Equatable {
     var follow = false
     /// Saját betűméret ennél a területnél (a fő betűmérethez képest; nil = 100%).
     var fontScale: Double?
+    /// Hol jelenjen meg a fordítás: "original" = az angol szöveg helyén, "area" = az olvasási dobozban (kitöltve),
+    /// "custom" = saját helyen. nil = alapértelmezés (párbeszéd a „Felirat megjelenése” szerint, minden más az angol helyén).
+    var display: String?
+    /// A saját hely (ha "custom").
+    var place: DisplayPlace?
+
+    func displayMode(_ style: SubtitleStyle) -> String {
+        display ?? ((kind == .dialogue && style.placement == .custom) ? "custom" : "original")
+    }
+
+    /// A saját hely, ha a fordítás oda kerül.
+    func customPlace(_ style: SubtitleStyle) -> DisplayPlace? {
+        guard displayMode(style) == "custom" else { return nil }
+        return place ?? customPlaceDefault(style)
+    }
+    func usesCustomPlace(_ style: SubtitleStyle) -> Bool { displayMode(style) != "original" }
+
+    /// Kiinduló saját hely: párbeszédnél a „Felirat megjelenése” helye, különben a terület alja.
+    func customPlaceDefault(_ style: SubtitleStyle) -> DisplayPlace {
+        if kind == .dialogue && style.placement == .custom {
+            return DisplayPlace(x: style.horizontalPosition, y: style.verticalPosition, width: style.width)
+        }
+        let r = region.clamped
+        return DisplayPlace(x: r.x + r.width / 2, y: r.y + r.height, width: r.width)
+    }
 
     init(name: String? = nil, kind: Kind, region: ScreenRegion, enabled: Bool = true, follow: Bool = false) {
         self.name = name ?? kind.title
@@ -279,6 +304,13 @@ struct ReadArea: Codable, Identifiable, Equatable {
         self.color = kind.defaultColor
         self.follow = follow
     }
+}
+
+/// A fordítás saját helye: vízszintes közép, a doboz alja és szélessége (a kép méretéhez viszonyítva).
+struct DisplayPlace: Codable, Equatable {
+    var x = 0.5
+    var y = 0.85
+    var width = 0.6
 }
 
 /// Ismert játékok bevált olvasási területei.

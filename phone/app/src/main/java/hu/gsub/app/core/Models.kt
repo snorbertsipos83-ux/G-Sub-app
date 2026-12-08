@@ -86,7 +86,28 @@ data class ReadArea(
     val follow: Boolean = false,
     /** Saját betűméret ennél a területnél (a fő betűmérethez képest). */
     val fontScale: Double = 1.0,
-)
+    /** Hol jelenjen meg a fordítás: "original" = az angol helyén, "area" = az olvasási dobozban, "custom" = saját helyen; null = alap. */
+    val display: String? = null,
+    /** A saját hely (ha "custom"). */
+    val place: DisplayPlace? = null,
+) {
+    fun displayMode(style: SubtitleStyle): String =
+        display ?: if (kind == AreaKind.DIALOGUE && style.placement == Placement.CUSTOM) "custom" else "original"
+
+    /** Kiinduló saját hely: párbeszédnél a „Felirat megjelenése” helye, különben a terület alja. */
+    fun customPlaceDefault(style: SubtitleStyle): DisplayPlace {
+        if (kind == AreaKind.DIALOGUE && style.placement == Placement.CUSTOM) return DisplayPlace(style.horizontalPosition, style.verticalPosition, style.width)
+        val r = region.clamped
+        return DisplayPlace(r.x + r.width / 2, r.y + r.height, r.width)
+    }
+
+    /** A saját hely, ha a fordítás oda kerül. */
+    fun customPlace(style: SubtitleStyle): DisplayPlace? = if (displayMode(style) == "custom") place ?: customPlaceDefault(style) else null
+}
+
+/** A fordítás saját helye: vízszintes közép, a doboz alja és szélessége (a kép méretéhez viszonyítva). */
+@Serializable
+data class DisplayPlace(val x: Double = 0.5, val y: Double = 0.85, val width: Double = 0.6)
 
 object AreaPresets {
     val standard: List<ReadArea>

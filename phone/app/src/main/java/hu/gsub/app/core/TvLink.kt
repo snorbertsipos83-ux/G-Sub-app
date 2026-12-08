@@ -203,6 +203,9 @@ class TvLink(context: Context) {
         if (box != null) { put("bx", box.x); put("by", box.y); put("bw", box.w); put("bh", box.h)
             if (lineHeight != null) { put("lh", lineHeight); put("ln", lineCount) } }
         if (speakerColor != null) put("sc", speakerColor)
+        if (area.display == "custom") area.place?.let { put("px", it.x); put("py", it.y); put("pw", it.width) }
+        if (area.display == "area") put("inArea", true)
+        if (area.display == "original") put("atOriginal", true)
     }
 }
 

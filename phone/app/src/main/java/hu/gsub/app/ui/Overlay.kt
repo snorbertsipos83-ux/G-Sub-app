@@ -87,7 +87,7 @@ private fun ChannelLayer(ch: SubtitleChannel, video: Rect, style: SubtitleStyle,
 
     val left: Float; val width: Float; val bottom: Float; var cover: Rect? = null
     val box0 = ch.box; val lh = ch.lineHeight
-    val fitted = style.matchOriginal && !(ch.kind == AreaKind.DIALOGUE && style.placement == Placement.CUSTOM) &&
+    val fitted = style.matchOriginal && ch.area.displayMode(style) == "original" &&
         box0 != null && lh != null && lh > 0 && ch.hungarian.isNotEmpty()
     if (fitted && box0 != null && lh != null) {
         // Az eredeti angol felirathoz igazítva: ugyanakkora betű, ugyanabban a sávban, legfeljebb eggyel több sorban;
@@ -112,10 +112,19 @@ private fun ChannelLayer(ch: SubtitleChannel, video: Rect, style: SubtitleStyle,
         left = (c.center.x - width / 2).coerceIn(video.left, maxOf(video.left, video.right - width))
         bottom = minOf(c.bottom, video.bottom)
         if (!showEnglish) cover = c
-    } else if (ch.kind == AreaKind.DIALOGUE && style.placement == Placement.CUSTOM) {
-        width = (vw * style.width).toFloat()
-        bottom = (video.top + vh * style.verticalPosition + vh * 0.04).toFloat()
-        val center = (video.left + vw * style.horizontalPosition).toFloat()
+    } else if (ch.area.displayMode(style) == "area") {
+        // Pontosan az olvasási dobozban: a doboz kitölti a területet, a szöveg benne középen.
+        val r = ch.area.region.rect
+        val c = Rect((video.left + r.x * vw).toFloat(), (video.top + r.y * vh).toFloat(), (video.left + r.maxX * vw).toFloat(), (video.top + r.maxY * vh).toFloat())
+        width = c.width
+        left = c.left
+        bottom = c.bottom
+        cover = c
+    } else if (ch.area.customPlace(style) != null) {
+        val p = ch.area.customPlace(style)!!
+        width = (vw * p.width).toFloat()
+        bottom = (video.top + vh * p.y + vh * 0.04).toFloat()
+        val center = (video.left + vw * p.x).toFloat()
         left = (center - width / 2).coerceIn(video.left, maxOf(video.left, video.right - width))
     } else {
         val area = ch.area.region.rect

@@ -90,7 +90,7 @@ private struct ChannelLayer: View {
     /// Az eredeti angol felirathoz igazított elrendezés: a magyar szöveg ugyanakkora betűkkel, ugyanabban a sávban,
     /// legfeljebb eggyel több sorban, és ha így sem fér el, a betű kicsit kisebb lesz (legfeljebb 60%-ig).
     private func fittedLayout() -> (frame: CGRect, cover: CGRect?, font: CGFloat?)? {
-        guard style.matchOriginal, !(channel.kind == .dialogue && style.placement == .custom),
+        guard style.matchOriginal, !channel.area.usesCustomPlace(style),
               let box = channel.box, let lineHeight = channel.lineHeight, lineHeight > 0, !channel.hungarian.isEmpty else { return nil }
         let area = channel.area.region.rect
         let cover = CGRect(x: video.minX + (box.minX - 0.006) * video.width,
@@ -121,10 +121,17 @@ private struct ChannelLayer: View {
     }
 
     private func plainLayout() -> (frame: CGRect, cover: CGRect?) {
-        if channel.kind == .dialogue && style.placement == .custom {
-            let width = video.width * style.width
-            let bottom = video.minY + video.height * style.verticalPosition + video.height * 0.04
-            let center = video.minX + video.width * style.horizontalPosition
+        if channel.area.displayMode(style) == "area" {
+            // Pontosan az olvasási dobozban: a doboz kitölti a területet, a szöveg benne középen.
+            let r = channel.area.region.rect
+            let cover = CGRect(x: video.minX + r.minX * video.width, y: video.minY + r.minY * video.height,
+                               width: r.width * video.width, height: r.height * video.height)
+            return (CGRect(x: cover.minX, y: 0, width: cover.width, height: cover.maxY), cover)
+        }
+        if let place = channel.area.customPlace(style) {
+            let width = video.width * place.width
+            let bottom = video.minY + video.height * place.y + video.height * 0.04
+            let center = video.minX + video.width * place.x
             let left = min(max(center - width / 2, video.minX), video.maxX - width)
             return (CGRect(x: left, y: 0, width: width, height: bottom), nil)
         }

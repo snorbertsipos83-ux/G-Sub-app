@@ -242,6 +242,10 @@ final class TVLink: ObservableObject {
             if let lineHeight { item["lh"] = lineHeight; item["ln"] = lineCount }
         }
         if let speakerColor { item["sc"] = speakerColor }
+        // A terület saját megjelenítési helye (ha van).
+        if area.display == "custom", let p = area.place { item["px"] = p.x; item["py"] = p.y; item["pw"] = p.width }
+        if area.display == "area" { item["inArea"] = true }
+        if area.display == "original" { item["atOriginal"] = true }
         return item
     }
 

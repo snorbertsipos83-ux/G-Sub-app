@@ -100,6 +100,7 @@ private fun Canvas(image: Bitmap?, selected: String?, preview: ((String) -> Stri
         // A nem kijelölt területek alul, a kijelölt felül, hogy könnyű legyen megfogni.
         areas.filter { it.enabled && it.id != selected }.forEach { a -> AreaBox(a, v, false, "", { select(a.id) }, update) { duplicateArea(a.id)?.let(select) } }
         areas.firstOrNull { it.id == selected && it.enabled }?.let { a -> AreaBox(a, v, true, preview?.invoke(a.id) ?: "", {}, update) { duplicateArea(a.id)?.let(select) } }
+        areas.firstOrNull { it.id == selected && it.enabled }?.let { a -> if (a.displayMode(App.store.style) == "custom") PlaceBox(a, v, update) }
     }
 }
 
@@ -182,6 +183,19 @@ private fun Panel(selectedId: String?, select: (String?) -> Unit, detect: (suspe
             }
             ToggleRow("Bekapcsolva", sel.enabled) { update(sel.copy(enabled = it)) }
             FineRow("Betűméret ennél a területnél", sel.fontScale, 0.1..4.0, 0.01, "%") { update(sel.copy(fontScale = it)) }
+            val style = store.style
+            Text("A fordítás helye", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
+            SegmentedRow(listOf("original", "area", "custom"), sel.displayMode(style),
+                { when (it) { "original" -> "Az angol helyén"; "area" -> "A dobozban"; else -> "Saját helyen" } }) { m ->
+                update(sel.copy(display = m, place = if (m == "custom") sel.place ?: sel.customPlaceDefault(style) else sel.place))
+            }
+            if (sel.displayMode(style) == "custom") {
+                val p = sel.place ?: sel.customPlaceDefault(style)
+                FineRow("Vízszintes helyzet (közép)", p.x, 0.0..1.0, 0.0025, "±") { update(sel.copy(place = p.copy(x = it))) }
+                FineRow("Magasság a képen (alja)", p.y, 0.05..1.0, 0.0025, "±") { update(sel.copy(place = p.copy(y = it))) }
+                FineRow("Szélesség", p.width, 0.05..1.0, 0.0025, "±") { update(sel.copy(place = p.copy(width = it))) }
+                TextRow("A képen a szaggatott „Fordítás helye” dobozt húzással is mozgathatod.", GColors.secondary, 13)
+            }
             Text("Szöveg színe", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp, top = 6.dp))
             Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 swatches.forEach { hex ->
@@ -262,4 +276,34 @@ fun duplicateArea(id: String): String? {
     val copy = src.copy(id = hu.gsub.app.core.newId(), name = src.name + " (másolat)", enabled = true, follow = false, region = region.clamped)
     store.updateAreas(store.areas + copy)
     return copy.id
+}
+
+/** A fordítás saját helye a képen: szaggatott doboz, húzással mozgatható. */
+@Composable
+private fun PlaceBox(area: ReadArea, v: androidx.compose.ui.geometry.Rect, update: (ReadArea) -> Unit) {
+    val density = LocalDensity.current
+    val current by rememberUpdatedState(area)
+    val style = App.store.style
+    val p = area.place ?: area.customPlaceDefault(style)
+    val color = hexColor(area.color)
+    with(density) {
+        val h = v.height * 0.08f
+        val w = (p.width * v.width).toFloat()
+        val x = (v.left + p.x * v.width).toFloat() - w / 2
+        val y = (v.top + p.y * v.height).toFloat() - h
+        Box(Modifier.offset(x.toDp(), y.toDp()).size(w.toDp(), h.toDp())
+            .background(Color(0x59000000))
+            .border(2.dp, color)
+            .pointerInput(area.id, v) {
+                detectDragGestures { change, drag ->
+                    change.consume()
+                    val c = current
+                    val base = c.place ?: c.customPlaceDefault(App.store.style)
+                    update(c.copy(display = "custom", place = base.copy(x = (base.x + drag.x / v.width).coerceIn(0.0, 1.0),
+                        y = (base.y + drag.y / v.height).coerceIn(0.05, 1.0))))
+                }
+            }, contentAlignment = Alignment.Center) {
+            Text("Fordítás helye", color = color, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+    }
 }

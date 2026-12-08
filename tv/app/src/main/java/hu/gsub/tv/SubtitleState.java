@@ -22,6 +22,10 @@ final class SubtitleState {
         int speakerColor = 0;
         /** Saját betűméret ennél a területnél (1 = a fő betűméret). */
         float fs = 1;
+        /** A terület saját megjelenítési helye (vízszintes közép, alja, szélesség); px < 0: nincs. */
+        float px = -1, py = 0.85f, pw = 0.6f;
+        /** A fordítás az olvasási dobozban (kitöltve), ill. mindig az angol helyén. */
+        boolean inArea = false, atOriginal = false;
     }
 
     float fontScale = 1f;
@@ -70,6 +74,9 @@ final class SubtitleState {
                 try {
                     it.color = 0xff000000 | Integer.parseInt(o.optString("color", "ffffff"), 16);
                     it.fs = (float) o.optDouble("fs", 1);
+                    it.inArea = o.optBoolean("inArea", false);
+                    it.atOriginal = o.optBoolean("atOriginal", false);
+                    if (o.has("px")) { it.px = (float) o.optDouble("px", 0.5); it.py = (float) o.optDouble("py", 0.85); it.pw = (float) o.optDouble("pw", 0.6); }
                 } catch (NumberFormatException ignored) { }
                 if (o.has("sc")) {
                     try { it.speakerColor = 0xff000000 | Integer.parseInt(o.optString("sc"), 16); } catch (NumberFormatException ignored) { }

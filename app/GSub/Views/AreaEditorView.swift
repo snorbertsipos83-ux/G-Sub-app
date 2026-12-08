@@ -4,6 +4,7 @@ import SwiftUI
 /// Játék közben élő képet mutat, egyébként a legutóbb elmentett képkockát.
 struct AreaEditorView: View {
     @Binding var areas: [ReadArea]
+    @EnvironmentObject private var store: AppStore
     /// Élő kép forrása (játék közben); ha nincs, az elmentett képkocka látszik.
     var liveImage: (() async -> UIImage?)?
     /// A területekből éppen kiolvasott angol szöveg (játék közben).
@@ -78,9 +79,46 @@ struct AreaEditorView: View {
                 if let i = selectedIndex, areas[i].enabled {
                     AreaBox(area: $areas[i], video: video, selected: true, preview: preview?(areas[i].id) ?? "",
                             duplicate: { duplicate(areas[i].id) }) {}
+                    if areas[i].displayMode(store.style) == "custom" {
+                        PlaceBox(area: $areas[i], video: video, fallback: areas[i].customPlaceDefault(store.style))
+                    }
                 }
             }
             .clipped()
+        }
+    }
+
+    /// Hová kerüljön ennek a területnek a fordítása, és a saját hely beállítása.
+    @ViewBuilder
+    private func displayControls(_ i: Int) -> some View {
+        let mode = Binding(get: { areas[i].displayMode(store.style) }, set: { value in
+            areas[i].display = value
+            if value == "custom" && areas[i].place == nil { areas[i].place = areas[i].customPlaceDefault(store.style) }
+        })
+        Picker("A fordítás helye", selection: mode) {
+            Text("Ahol az angol szöveg van").tag("original")
+            Text("Az olvasási dobozban").tag("area")
+            Text("Saját helyen").tag("custom")
+        }
+        if areas[i].displayMode(store.style) == "custom" {
+            placeSlider(i, "Vízszintes helyzet (közép)", \.x, 0...1)
+            placeSlider(i, "Magasság a képen (alja)", \.y, 0.05...1)
+            placeSlider(i, "Szélesség", \.width, 0.05...1)
+            Text("A képen a szaggatott „Fordítás helye” dobozt húzással is mozgathatod.").font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    private func placeSlider(_ i: Int, _ title: String, _ key: WritableKeyPath<DisplayPlace, Double>, _ range: ClosedRange<Double>) -> some View {
+        let value = Binding(get: { (areas[i].place ?? areas[i].customPlaceDefault(store.style))[keyPath: key] },
+                            set: { v in var p = areas[i].place ?? areas[i].customPlaceDefault(store.style); p[keyPath: key] = v; areas[i].place = p })
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text(String(format: "%.1f%%", value.wrappedValue * 100)).foregroundStyle(.secondary).monospacedDigit()
+                Stepper("", value: value, in: range, step: 0.0025).labelsHidden()
+            }
+            Slider(value: value, in: range)
         }
     }
 
@@ -140,6 +178,7 @@ struct AreaEditorView: View {
                         }
                         Toggle("Bekapcsolva", isOn: $areas[i].enabled)
                         areaFontScale(i)
+                        displayControls(i)
                         ColorPicker("Szöveg színe", selection: colorBinding(i), supportsOpacity: false)
                         if areas[i].kind == .dialogue {
                             Toggle("Felirat helyének követése", isOn: $areas[i].follow)
@@ -324,6 +363,42 @@ private struct AreaBox: View {
             }
         }
         .frame(width: frame.width, height: frame.height)
+        .offset(x: frame.minX, y: frame.minY)
+    }
+}
+
+/// A fordítás saját helye a képen: szaggatott doboz, húzással mozgatható.
+private struct PlaceBox: View {
+    @Binding var area: ReadArea
+    let video: CGRect
+    let fallback: DisplayPlace
+    @State private var start: DisplayPlace?
+
+    var body: some View {
+        let p = area.place ?? fallback
+        let height = video.height * 0.08
+        let width = video.width * p.width
+        let frame = CGRect(x: video.minX + video.width * p.x - width / 2, y: video.minY + video.height * p.y - height,
+                           width: width, height: height)
+        let color = hexColor(area.color)
+        ZStack {
+            RoundedRectangle(cornerRadius: 4)
+                .strokeBorder(color, style: StrokeStyle(lineWidth: 2, dash: [3, 3]))
+                .background(Color.black.opacity(0.35))
+            Text("Fordítás helye").font(.caption2.bold()).foregroundStyle(color)
+        }
+        .frame(width: frame.width, height: frame.height)
+        .contentShape(Rectangle())
+        .gesture(DragGesture()
+            .onChanged { value in
+                let base = start ?? p
+                if start == nil { start = p }
+                var moved = base
+                moved.x = min(max(base.x + value.translation.width / video.width, 0), 1)
+                moved.y = min(max(base.y + value.translation.height / video.height, 0.05), 1)
+                area.place = moved
+            }
+            .onEnded { _ in start = nil })
         .offset(x: frame.minX, y: frame.minY)
     }
 }
