@@ -41,7 +41,7 @@
   <rect width="1024" height="1024" fill="url(#glow)"/>
   <!-- szövegbuborék -->
   <path d="M260 120 H764 A110 110 0 0 1 874 230 V540 A110 110 0 0 1 764 650 H430 L300 740 L318 650 H260 A110 110 0 0 1 150 540 V230 A110 110 0 0 1 260 120 Z" fill="url(#bubble)"/>
-  <text x="512" y="510" text-anchor="middle" font-family="Archivo Black" font-size="400" fill="#2a1458">G</text>
+  <text x="512" y="470" text-anchor="middle" font-family="Archivo Black" font-size="215" letter-spacing="-4" fill="#2a1458">G-Sub</text>
   <g transform="translate(512 840)" filter="url(#shadow)">
     <path d="M-120 -78 C-70 -92 -40 -84 0 -84 C40 -84 70 -92 120 -78 C185 -60 228 0 240 62 C250 112 232 146 198 146 C168 146 148 118 128 92 C114 74 96 66 74 66 H-74 C-96 66 -114 74 -128 92 C-148 118 -168 146 -198 146 C-232 146 -250 112 -240 62 C-228 0 -185 -60 -120 -78 Z" fill="url(#body)"/>
     <path d="M-92 -60 C-50 -70 50 -70 92 -60 C112 -30 112 30 92 52 H-92 C-112 30 -112 -30 -92 -60 Z" fill="url(#plate)"/>
