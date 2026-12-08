@@ -77,7 +77,7 @@ class AppStore(context: Context) {
     }
     val accountIdBase64: String get() = accountId?.let { Base64.encodeToString(it, Base64.NO_WRAP) } ?: ""
 
-    fun setConsoles(list: List<SavedConsole>) { consoles = list; save() }
+    fun updateConsoles(list: List<SavedConsole>) { consoles = list; save() }
     fun updateFullHD(v: Boolean) { fullHD = v; save() }
 
     fun selectGame(id: String?) {

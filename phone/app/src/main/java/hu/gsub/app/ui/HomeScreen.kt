@@ -177,7 +177,7 @@ fun HomeScreen(nav: Nav, connect: (SavedConsole) -> Unit) {
     }
     confirmDelete?.let { c ->
         AlertDialog(onDismissRequest = { confirmDelete = null }, title = { Text("Törlöd ezt a konzolt?") }, text = { Text(c.name) },
-            confirmButton = { TextButton({ store.setConsoles(store.consoles.filter { it.id != c.id }); confirmDelete = null }) { Text("Törlés", color = GColors.red) } },
+            confirmButton = { TextButton({ store.updateConsoles(store.consoles.filter { it.id != c.id }); confirmDelete = null }) { Text("Törlés", color = GColors.red) } },
             dismissButton = { TextButton({ confirmDelete = null }) { Text("Mégse") } })
     }
     notice?.let { Notice(it) { notice = null } }
@@ -238,7 +238,7 @@ fun PairScreen(back: () -> Unit) {
                 pairing = Engine.Pairing(address, ps5, store.accountId!!, pin.toInt()) { console, message ->
                     pairing = null
                     if (console != null) {
-                        store.setConsoles(store.consoles.filter { it.host != address } + console)
+                        store.updateConsoles(store.consoles.filter { it.host != address } + console)
                         back()
                     } else error = message ?: "Ismeretlen hiba."
                 }
