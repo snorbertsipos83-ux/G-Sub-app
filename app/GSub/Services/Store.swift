@@ -37,8 +37,6 @@ struct SubtitleStyle: Codable, Equatable {
     var width = 0.75
     var backgroundOpacity = 0.8
     var bold = true
-    var dialogueColor = "ffffff"
-    var objectiveColor = "ffd60a"
     /// Saját helyen: vízszintes közép (0 = bal szél, 1 = jobb szél).
     var horizontalPosition = 0.5
     enum Box: String, Codable, CaseIterable, Identifiable {
@@ -66,8 +64,6 @@ struct SubtitleStyle: Codable, Equatable {
         width = (try? c.decode(Double.self, forKey: .width)) ?? d.width
         backgroundOpacity = (try? c.decode(Double.self, forKey: .backgroundOpacity)) ?? d.backgroundOpacity
         bold = (try? c.decode(Bool.self, forKey: .bold)) ?? d.bold
-        dialogueColor = (try? c.decode(String.self, forKey: .dialogueColor)) ?? d.dialogueColor
-        objectiveColor = (try? c.decode(String.self, forKey: .objectiveColor)) ?? d.objectiveColor
         horizontalPosition = (try? c.decode(Double.self, forKey: .horizontalPosition)) ?? d.horizontalPosition
         box = (try? c.decode(Box.self, forKey: .box)) ?? d.box
         holdSeconds = (try? c.decode(Int.self, forKey: .holdSeconds)) ?? d.holdSeconds
@@ -86,22 +82,20 @@ final class AppStore: ObservableObject {
         didSet {
             guard oldValue != selectedGameId else { return }
             // Játékváltáskor a sávok is váltanak: minden játék a saját beállítását kapja vissza.
-            if let old = oldValue { gameRegions[old.uuidString] = currentRegions }
-            if let new = selectedGameId, let saved = gameRegions[new.uuidString] { apply(saved) }
+            if let old = oldValue { gameAreas[old.uuidString] = areas }
+            if let new = selectedGameId, let saved = gameAreas[new.uuidString] { apply(saved) }
             save()
         }
     }
-    /// Játékonként elmentett sávok.
-    @Published var gameRegions: [String: RegionSet] = [:] { didSet { save() } }
+    /// Játékonként elmentett olvasási területek.
+    @Published var gameAreas: [String: [ReadArea]] = [:] { didSet { save() } }
+    /// Az aktuális olvasási területek.
+    @Published var areas: [ReadArea] = AreaPresets.standard { didSet { rememberAreas() } }
     @Published var aiEnabled = true { didSet { save() } }
     @Published var aiProvider: AIProvider = .claude { didSet { save() } }
     @Published var claudeModel = AIProvider.claude.defaultModel { didSet { save() } }
     @Published var openAIModel = AIProvider.openai.defaultModel { didSet { save() } }
     @Published var showEnglish = false { didSet { save() } }
-    @Published var dialogueRegion = ScreenRegion.dialogueDefault { didSet { rememberRegions() } }
-    @Published var objectiveRegion = ScreenRegion.objectiveDefault { didSet { rememberRegions() } }
-    @Published var objectiveEnabled = true { didSet { save() } }
-    @Published var autoTrack = true { didSet { rememberRegions() } }
     @Published var style = SubtitleStyle() { didSet { save() } }
 
     private let defaults = UserDefaults.standard
@@ -118,52 +112,38 @@ final class AppStore: ObservableObject {
         if let m = defaults.string(forKey: "claudeModel"), !m.isEmpty { claudeModel = m }
         if let m = defaults.string(forKey: "openAIModel"), !m.isEmpty { openAIModel = m }
         showEnglish = defaults.bool(forKey: "showEnglish")
-        if let data = defaults.data(forKey: "dialogueRegion"),
-           let r = try? JSONDecoder().decode(ScreenRegion.self, from: data) { dialogueRegion = r }
-        if let data = defaults.data(forKey: "objectiveRegion"),
-           let r = try? JSONDecoder().decode(ScreenRegion.self, from: data) { objectiveRegion = r }
-        if defaults.object(forKey: "objectiveEnabled") != nil { objectiveEnabled = defaults.bool(forKey: "objectiveEnabled") }
-        if defaults.object(forKey: "autoTrack") != nil { autoTrack = defaults.bool(forKey: "autoTrack") }
-        if let data = defaults.data(forKey: "gameRegions"),
-           let value = try? JSONDecoder().decode([String: RegionSet].self, from: data) { gameRegions = value }
+        if let data = defaults.data(forKey: "readAreas"),
+           let value = try? JSONDecoder().decode([ReadArea].self, from: data), !value.isEmpty { areas = value }
+        if let data = defaults.data(forKey: "gameAreas"),
+           let value = try? JSONDecoder().decode([String: [ReadArea]].self, from: data) { gameAreas = value }
         if let data = defaults.data(forKey: "subtitleStyle"),
            let value = try? JSONDecoder().decode(SubtitleStyle.self, from: data) { style = value }
         loading = false
     }
 
-    var currentRegions: RegionSet {
-        RegionSet(dialogue: dialogueRegion, objective: objectiveRegion, autoTrack: autoTrack)
-    }
-
     private var applying = false
 
-    private func apply(_ set: RegionSet) {
+    private func apply(_ list: [ReadArea]) {
         applying = true
-        dialogueRegion = set.dialogue
-        objectiveRegion = set.objective
-        autoTrack = set.autoTrack
+        areas = list
         applying = false
     }
 
-    private func rememberRegions() {
-        if !applying, !loading, let id = selectedGameId { gameRegions[id.uuidString] = currentRegions }
+    private func rememberAreas() {
+        if !applying, !loading, let id = selectedGameId { gameAreas[id.uuidString] = areas }
         save()
     }
 
-    /// Ha a játéknak még nincs saját beállítása, ismert játéknál a bevált sávokat kapja.
+    /// Ha a játéknak még nincsenek saját területei, ismert játéknál a bevált beállítást kapja.
     func applyPresetIfNeeded(for game: GameInfo) {
-        guard gameRegions[game.id.uuidString] == nil else { return }
-        if let preset = RegionPresets.preset(for: game.name) {
-            if selectedGameId == game.id { apply(preset) }
-            gameRegions[game.id.uuidString] = preset
-        }
+        guard gameAreas[game.id.uuidString] == nil, let preset = AreaPresets.preset(for: game.name) else { return }
+        gameAreas[game.id.uuidString] = preset
+        if selectedGameId == game.id { apply(preset) }
     }
 
-    /// A sávok visszaállítása: ismert játéknál a bevált, egyébként az általános alapértékekre.
-    func resetRegions(gameName: String?) {
-        apply(gameName.flatMap(RegionPresets.preset(for:))
-              ?? RegionSet(dialogue: .dialogueDefault, objective: .objectiveDefault, autoTrack: true))
-        rememberRegions()
+    /// Visszaállítás: ismert játéknál a bevált, egyébként az általános területekre.
+    func resetAreas(gameName: String?) {
+        areas = gameName.flatMap(AreaPresets.preset(for:)) ?? AreaPresets.standard
     }
 
     /// Az aktuális MI-beállítás (a kulcs a kulcskarikából jön).
@@ -194,11 +174,8 @@ final class AppStore: ObservableObject {
         defaults.set(claudeModel, forKey: "claudeModel")
         defaults.set(openAIModel, forKey: "openAIModel")
         defaults.set(showEnglish, forKey: "showEnglish")
-        defaults.set(try? JSONEncoder().encode(dialogueRegion), forKey: "dialogueRegion")
-        defaults.set(try? JSONEncoder().encode(objectiveRegion), forKey: "objectiveRegion")
-        defaults.set(objectiveEnabled, forKey: "objectiveEnabled")
-        defaults.set(autoTrack, forKey: "autoTrack")
+        defaults.set(try? JSONEncoder().encode(areas), forKey: "readAreas")
         defaults.set(try? JSONEncoder().encode(style), forKey: "subtitleStyle")
-        defaults.set(try? JSONEncoder().encode(gameRegions), forKey: "gameRegions")
+        defaults.set(try? JSONEncoder().encode(gameAreas), forKey: "gameAreas")
     }
 }

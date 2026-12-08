@@ -9,57 +9,45 @@ struct StreamView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var controller = StreamController()
     @State private var loginPin = ""
-    @State private var editingRegions = false
+    @State private var editingAreas = false
+    @State private var editingStyle = false
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             VideoLayerView(layer: controller.displayLayer).ignoresSafeArea()
 
-            if !editingRegions {
-                SubtitleOverlay(dialogue: controller.dialogue, objective: controller.objective,
-                                style: store.style, showEnglish: store.showEnglish,
-                                objectiveEnabled: store.objectiveEnabled, objectiveRegion: store.objectiveRegion,
-                                canRetranslate: controller.canUseAI) { controller.retranslate($0) }
-                    .ignoresSafeArea()
-            }
+            SubtitleOverlay(channels: controller.channels, style: store.style, showEnglish: store.showEnglish,
+                            canRetranslate: controller.canUseAI) { controller.retranslate($0) }
+                .ignoresSafeArea()
 
             VStack {
-                HStack {
+                HStack(spacing: 14) {
                     statusBadge
                     Spacer()
                     Button {
-                        editingRegions.toggle()
+                        editingAreas = true
                     } label: {
-                        Image(systemName: editingRegions ? "checkmark.circle.fill" : "rectangle.dashed")
-                            .font(.title2)
+                        Image(systemName: "rectangle.dashed").font(.title2)
                     }
-                    .tint(.white)
-                    .accessibilityLabel(editingRegions ? "Sávok beállítása kész" : "Sávok beállítása")
+                    .accessibilityLabel("Olvasási területek")
+                    Button {
+                        editingStyle = true
+                    } label: {
+                        Image(systemName: "textformat.size").font(.title2)
+                    }
+                    .accessibilityLabel("Felirat megjelenése")
                     Button {
                         controller.stop()
                         dismiss()
                     } label: {
                         Image(systemName: "xmark.circle.fill").font(.title).symbolRenderingMode(.hierarchical)
                     }
-                    .tint(.white)
                     .accessibilityLabel("Kapcsolat bontása")
                 }
+                .tint(.white)
                 .padding()
                 Spacer()
-            }
-
-            if editingRegions {
-                RegionEditor(dialogue: $store.dialogueRegion, objective: $store.objectiveRegion,
-                             objectiveEnabled: $store.objectiveEnabled, autoTrack: $store.autoTrack,
-                             dialogueText: controller.dialogue, objectiveText: controller.objective,
-                             detect: { await controller.detectRegionsNow() },
-                             reset: {
-                                 let name = library.games.first { $0.id == store.selectedGameId }?.name
-                                 store.resetRegions(gameName: name)
-                             },
-                             done: { editingRegions = false })
-                    .ignoresSafeArea()
             }
 
             if controller.phase == .ended {
@@ -78,16 +66,31 @@ struct StreamView: View {
         }
         .statusBarHidden()
         .onAppear(perform: connect)
-        .onChange(of: store.dialogueRegion) { controller.dialogueRegion = $0 }
-        .onChange(of: store.objectiveRegion) { controller.objectiveRegion = $0 }
-        .onChange(of: store.objectiveEnabled) { controller.objectiveEnabled = $0 }
-        .onChange(of: store.autoTrack) { controller.autoTrack = $0 }
+        .onChange(of: store.areas) { controller.setAreas($0) }
         .onChange(of: store.style.holdSeconds) { controller.holdSeconds = $0 }
-        .onChange(of: editingRegions) { editing in
-            // Beállítás közben ne mozgassa a sávot az automatikus követés.
-            controller.autoTrack = !editing && store.autoTrack
-        }
+        .onChange(of: editingAreas) { controller.followPaused = $0 }
         .onDisappear { controller.stop() }
+        // Területek beállítása élő képen; a fordítás közben is fut, így azonnal látszik a hatása.
+        .fullScreenCover(isPresented: $editingAreas) {
+            AreaEditorView(areas: $store.areas,
+                           liveImage: { await controller.latestImage() },
+                           preview: { id in controller.channels.first { $0.id == id }?.english ?? "" },
+                           detect: { await controller.detectRegion(excluding: $0) },
+                           reset: {
+                               let name = library.games.first { $0.id == store.selectedGameId }?.name
+                               store.resetAreas(gameName: name)
+                           },
+                           done: { editingAreas = false })
+        }
+        .sheet(isPresented: $editingStyle) {
+            NavigationStack {
+                SubtitleStyleView(liveImage: { await controller.latestImage() })
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Kész") { editingStyle = false } } }
+            }
+            .environmentObject(store)
+            .environmentObject(library)
+            .presentationDetents([.medium, .large])
+        }
         .alert("A konzol PIN-kódot kér", isPresented: Binding(get: { controller.phase == .needsPin }, set: { _ in })) {
             TextField("PIN-kód", text: $loginPin).keyboardType(.numberPad)
             Button("Küldés") { controller.sendPin(loginPin); loginPin = "" }
@@ -118,13 +121,11 @@ struct StreamView: View {
     private func connect() {
         guard let account = store.accountId else { return }
         let game = library.games.first { $0.id == store.selectedGameId }
-        controller.dialogueRegion = store.dialogueRegion
-        controller.objectiveRegion = store.objectiveRegion
-        controller.objectiveEnabled = store.objectiveEnabled
-        controller.autoTrack = store.autoTrack
+        if let game { store.applyPresetIfNeeded(for: game) }
+        controller.setAreas(store.areas)
         controller.holdSeconds = store.style.holdSeconds
-        controller.onRegionsChanged = { dialogue, _ in
-            if let dialogue { store.dialogueRegion = dialogue }
+        controller.onAreaMoved = { moved in
+            if let i = store.areas.firstIndex(where: { $0.id == moved.id }) { store.areas[i] = moved }
         }
         controller.start(console: console, accountId: account, fullHD: store.fullHD,
                          game: game, library: library, ai: store.aiEnabled ? store.aiSettings : nil)

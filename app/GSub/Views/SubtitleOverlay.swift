@@ -17,14 +17,16 @@ func hexColor(_ value: String) -> Color {
     return Color(red: Double(rgb >> 16 & 255) / 255, green: Double(rgb >> 8 & 255) / 255, blue: Double(rgb & 255) / 255)
 }
 
-/// A magyar feliratok a képen: az eredeti angol szöveg helyén (vagy a beállított helyen).
+extension ScreenRegion {
+    var rect: CGRect { let r = clamped; return CGRect(x: r.x, y: r.y, width: r.width, height: r.height) }
+}
+
+/// A magyar szövegek a képen: minden terület a saját eredeti szövegének helyén
+/// (a párbeszéd kérésre a beállított helyen).
 struct SubtitleOverlay: View {
-    @ObservedObject var dialogue: SubtitleChannel
-    @ObservedObject var objective: SubtitleChannel
+    let channels: [SubtitleChannel]
     let style: SubtitleStyle
     let showEnglish: Bool
-    let objectiveEnabled: Bool
-    let objectiveRegion: ScreenRegion
     let canRetranslate: Bool
     let retranslate: (SubtitleChannel) -> Void
 
@@ -32,60 +34,63 @@ struct SubtitleOverlay: View {
         GeometryReader { geometry in
             let video = videoRect(in: geometry.size)
             ZStack(alignment: .topLeading) {
-                cover(dialogue, in: video)
-                if objectiveEnabled { cover(objective, in: video) }
-                place(dialogue, in: video, color: hexColor(style.dialogueColor), custom: style.placement == .custom)
-                if objectiveEnabled {
-                    place(objective, in: video, color: hexColor(style.objectiveColor), custom: false)
+                ForEach(channels) { channel in
+                    ChannelLayer(channel: channel, video: video, style: style, showEnglish: showEnglish,
+                                 canRetranslate: canRetranslate) { retranslate(channel) }
                 }
             }
         }
-        .allowsHitTesting(true)
     }
+}
 
-    /// Letakarja az eredeti angol szöveget, amíg a magyar látszik.
-    @ViewBuilder
-    private func cover(_ channel: SubtitleChannel, in video: CGRect) -> some View {
-        if let box = channel.box, !channel.hungarian.isEmpty, !showEnglish {
-            let r = CGRect(x: video.minX + (box.minX - 0.01) * video.width,
-                           y: video.minY + (box.minY - 0.008) * video.height,
-                           width: (box.width + 0.02) * video.width,
-                           height: (box.height + 0.016) * video.height)
-            Rectangle()
-                .fill(.black.opacity(max(style.backgroundOpacity, 0.85)))
-                .frame(width: r.width, height: r.height)
-                .offset(x: r.minX, y: r.minY)
+/// Egy terület magyar szövege a megfelelő helyen, alatta az eredeti angol letakarásával.
+private struct ChannelLayer: View {
+    @ObservedObject var channel: SubtitleChannel
+    let video: CGRect
+    let style: SubtitleStyle
+    let showEnglish: Bool
+    let canRetranslate: Bool
+    let retranslate: () -> Void
+
+    var body: some View {
+        if channel.area.enabled {
+            ZStack(alignment: .topLeading) {
+                if let box = channel.box, !channel.hungarian.isEmpty, !showEnglish {
+                    let r = CGRect(x: video.minX + (box.minX - 0.01) * video.width,
+                                   y: video.minY + (box.minY - 0.008) * video.height,
+                                   width: (box.width + 0.02) * video.width,
+                                   height: (box.height + 0.016) * video.height)
+                    Rectangle()
+                        .fill(.black.opacity(max(style.backgroundOpacity, 0.85)))
+                        .frame(width: r.width, height: r.height)
+                        .offset(x: r.minX, y: r.minY)
+                }
+                if !channel.isEmpty || (style.showPrevious && !channel.previous.isEmpty) {
+                    let scale = channel.kind == .dialogue || channel.kind == .objective ? 1.0 : 0.8
+                    let fontSize = max(10, video.height * 0.038 * style.fontScale * scale)
+                    let frame = layout()
+                    ChannelBubble(channel: channel, color: hexColor(channel.area.color), fontSize: fontSize, style: style,
+                                  showEnglish: showEnglish, canRetranslate: canRetranslate, retranslate: retranslate)
+                        .frame(width: frame.width, height: max(frame.maxY, 1), alignment: .bottom)
+                        .offset(x: frame.minX, y: 0)
+                }
+            }
         }
     }
 
-    @ViewBuilder
-    private func place(_ channel: SubtitleChannel, in video: CGRect, color: Color, custom: Bool) -> some View {
-        if !channel.isEmpty {
-            let fontSize = max(11, video.height * 0.038 * style.fontScale)
-            let frame = layout(channel, in: video, custom: custom)
-            ChannelBubble(channel: channel, color: color, fontSize: fontSize, style: style,
-                          showEnglish: showEnglish, canRetranslate: canRetranslate) { retranslate(channel) }
-                .frame(width: frame.width, height: max(frame.maxY, 1), alignment: .bottom)
-                .offset(x: frame.minX, y: 0)
-        }
-    }
-
-    /// Hová kerüljön a felirat: szélesség és az alsó széle (a felirat felfelé nő).
-    private func layout(_ channel: SubtitleChannel, in video: CGRect, custom: Bool) -> CGRect {
-        if custom {
+    /// Szélesség és az alsó él helye (a szöveg felfelé nő).
+    private func layout() -> CGRect {
+        if channel.kind == .dialogue && style.placement == .custom {
             let width = video.width * style.width
             let bottom = video.minY + video.height * style.verticalPosition + video.height * 0.04
             let center = video.minX + video.width * style.horizontalPosition
             let left = min(max(center - width / 2, video.minX), video.maxX - width)
             return CGRect(x: left, y: 0, width: width, height: bottom)
         }
-        let fallback: CGRect = {
-            let r = channel.kind == .objective ? objectiveRegion.clamped : ScreenRegion.dialogueDefault
-            return CGRect(x: r.x, y: r.y, width: r.width, height: r.height)
-        }()
-        let box = channel.box ?? fallback
-        // A magyar szöveg általában hosszabb: legyen bőven hely.
-        let widthRatio = min(max(box.width * 1.25 + 0.06, 0.5), 0.96)
+        let area = channel.area.region.rect
+        let box = channel.box ?? CGRect(x: area.minX, y: area.maxY - 0.05, width: area.width, height: 0.05)
+        // A magyar szöveg általában hosszabb: legyen hely, de a területnél ne nagyon legyen szélesebb.
+        let widthRatio = min(max(box.width * 1.25 + 0.06, min(area.width, 0.5)), max(area.width + 0.1, 0.3), 0.96)
         let width = video.width * widthRatio
         let centerX = video.minX + box.midX * video.width
         let left = min(max(centerX - width / 2, video.minX), video.maxX - width)
@@ -94,7 +99,6 @@ struct SubtitleOverlay: View {
     }
 }
 
-/// Egy sáv magyar szövege, újrafordító gombbal.
 struct ChannelBubble: View {
     @ObservedObject var channel: SubtitleChannel
     let color: Color
@@ -172,136 +176,3 @@ struct ChannelBubble: View {
     }
 }
 
-/// A két sáv beállítása ujjal: húzással mozgatod, a jobb alsó saroknál átméretezed.
-struct RegionEditor: View {
-    @Binding var dialogue: ScreenRegion
-    @Binding var objective: ScreenRegion
-    @Binding var objectiveEnabled: Bool
-    @Binding var autoTrack: Bool
-    @ObservedObject var dialogueText: SubtitleChannel
-    @ObservedObject var objectiveText: SubtitleChannel
-    let detect: () async -> RegionDetector.Result
-    let reset: () -> Void
-    let done: () -> Void
-    @State private var detecting = false
-    @State private var note: String?
-
-    var body: some View {
-        GeometryReader { geometry in
-            let video = videoRect(in: geometry.size)
-            ZStack(alignment: .topLeading) {
-                Color.black.opacity(0.25).allowsHitTesting(false)
-                RegionBox(region: $dialogue, video: video, color: .cyan, title: "Felirat", preview: dialogueText.english)
-                if objectiveEnabled {
-                    RegionBox(region: $objective, video: video, color: .yellow, title: "Feladat (fix)", preview: objectiveText.english)
-                }
-                toolbar
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 60)
-            }
-        }
-    }
-
-    private var toolbar: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                Button {
-                    runDetection()
-                } label: {
-                    Label(detecting ? "Keresés…" : "Automatikus", systemImage: "viewfinder")
-                }
-                .disabled(detecting)
-                Button(action: reset) {
-                    Label("Alap", systemImage: "arrow.counterclockwise")
-                }
-                Button("Kész", action: done).bold()
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(.black.opacity(0.7))
-            HStack(spacing: 14) {
-                Toggle("Feladat sáv", isOn: $objectiveEnabled)
-                Toggle("Felirat követése", isOn: $autoTrack)
-            }
-            .toggleStyle(.button)
-            .tint(.cyan)
-            .font(.footnote)
-            Text(note ?? "Húzd a sávot oda, ahol a játék kiírja a szöveget. A jobb alsó sarkánál méretezed. Az „Automatikus” megkeresi, amíg felirat látszik.")
-                .font(.caption)
-                .foregroundStyle(.white)
-                .multilineTextAlignment(.center)
-                .padding(8)
-                .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
-                .padding(.horizontal, 40)
-        }
-    }
-
-    private func runDetection() {
-        detecting = true
-        note = "Keresem a szöveget, tartsd a képen a feliratot…"
-        Task {
-            let result = await detect()
-            detecting = false
-            if let d = result.dialogue { dialogue = d }
-            if let o = result.objective, objectiveEnabled { objective = o }
-            note = result.dialogue == nil
-                ? "Nem találtam feliratot. Próbáld újra, amikor szöveg látszik a képen."
-                : (result.objective == nil ? "Megvan a felirat sávja." : "Megvan a felirat és a feladat sávja.")
-        }
-    }
-}
-
-private struct RegionBox: View {
-    @Binding var region: ScreenRegion
-    let video: CGRect
-    let color: Color
-    let title: String
-    let preview: String
-    @State private var start: ScreenRegion?
-
-    var body: some View {
-        let r = region.clamped
-        let frame = CGRect(x: video.minX + r.x * video.width, y: video.minY + r.y * video.height,
-                           width: r.width * video.width, height: r.height * video.height)
-        ZStack(alignment: .topLeading) {
-            Rectangle()
-                .strokeBorder(color, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
-                .background(color.opacity(0.12))
-                .contentShape(Rectangle())
-                .gesture(DragGesture()
-                    .onChanged { value in
-                        let base = start ?? region
-                        if start == nil { start = region }
-                        region = ScreenRegion(x: base.x + value.translation.width / video.width,
-                                              y: base.y + value.translation.height / video.height,
-                                              width: base.width, height: base.height).clamped
-                    }
-                    .onEnded { _ in start = nil })
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.caption2.bold()).foregroundStyle(.black)
-                    .padding(.horizontal, 4).background(color)
-                if !preview.isEmpty {
-                    Text(preview).font(.caption2).foregroundStyle(.white).lineLimit(2)
-                        .padding(.horizontal, 4).background(.black.opacity(0.6))
-                }
-            }
-            .offset(y: -2)
-            .allowsHitTesting(false)
-            Circle()
-                .fill(color)
-                .frame(width: 26, height: 26)
-                .overlay(Image(systemName: "arrow.up.left.and.arrow.down.right").font(.caption2.bold()).foregroundStyle(.black))
-                .position(x: frame.width, y: frame.height)
-                .gesture(DragGesture()
-                    .onChanged { value in
-                        let base = start ?? region
-                        if start == nil { start = region }
-                        region = ScreenRegion(x: base.x, y: base.y,
-                                              width: base.width + value.translation.width / video.width,
-                                              height: base.height + value.translation.height / video.height).clamped
-                    }
-                    .onEnded { _ in start = nil })
-        }
-        .frame(width: frame.width, height: frame.height)
-        .offset(x: frame.minX, y: frame.minY)
-    }
-}

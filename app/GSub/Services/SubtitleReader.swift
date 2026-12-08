@@ -1,6 +1,8 @@
 import Foundation
 import Vision
 import CoreVideo
+import CoreImage
+import UIKit
 
 /// Egy sáv a képen, a kép méretéhez viszonyítva (0...1), bal felső sarokból mérve.
 struct ScreenRegion: Codable, Equatable {
@@ -139,23 +141,117 @@ enum RegionDetector {
     }
 }
 
-/// A két sáv együtt (játékonként eltárolva).
-struct RegionSet: Codable, Equatable {
-    var dialogue: ScreenRegion
-    var objective: ScreenRegion
-    var autoTrack: Bool
+/// Egy olvasási terület: a képnek az a része, ahonnan az app szöveget olvas ki és fordít.
+struct ReadArea: Codable, Identifiable, Equatable {
+    enum Kind: String, Codable, CaseIterable, Identifiable {
+        case dialogue, objective, info, message, other
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .dialogue: return "Felirat (párbeszéd)"
+            case .objective: return "Feladat"
+            case .info: return "Tipp / információ"
+            case .message: return "Üzenet / értesítés"
+            case .other: return "Egyéb szöveg"
+            }
+        }
+        var defaultColor: String {
+            switch self {
+            case .dialogue: return "ffffff"
+            case .objective: return "ffd60a"
+            case .info: return "64d2ff"
+            case .message: return "d7a6ff"
+            case .other: return "7ee08a"
+            }
+        }
+        /// Az MI-nek adott tipp a szöveg jellegéről.
+        var aiHint: String? {
+            switch self {
+            case .dialogue: return nil
+            case .objective: return "ez egy küldetés-feladat, rövid felszólító mondatként fordítsd"
+            case .info: return "ez egy játékbeli tipp vagy információs szöveg, a gombok és menüpontok nevét hagyd angolul"
+            case .message: return "ez egy telefonos üzenet vagy értesítés, laza, beszélt nyelven fordítsd"
+            case .other: return "ez egy játékbeli kiírás"
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .dialogue: return "text.bubble"
+            case .objective: return "flag"
+            case .info: return "info.circle"
+            case .message: return "message"
+            case .other: return "text.viewfinder"
+            }
+        }
+    }
+
+    var id = UUID()
+    var name: String
+    var kind: Kind
+    var region: ScreenRegion
+    var enabled = true
+    var color: String
+    /// A felirat helyének automatikus követése (csak párbeszédnél van értelme).
+    var follow = false
+
+    init(name: String? = nil, kind: Kind, region: ScreenRegion, enabled: Bool = true, follow: Bool = false) {
+        self.name = name ?? kind.title
+        self.kind = kind
+        self.region = region
+        self.enabled = enabled
+        self.color = kind.defaultColor
+        self.follow = follow
+    }
 }
 
-/// Ismert játékok bevált sávjai.
-enum RegionPresets {
-    static func preset(for gameName: String) -> RegionSet? {
+/// Ismert játékok bevált olvasási területei.
+enum AreaPresets {
+    static var standard: [ReadArea] {
+        [ReadArea(name: "Felirat", kind: .dialogue, region: .dialogueDefault, follow: true),
+         ReadArea(name: "Feladat", kind: .objective, region: .objectiveDefault)]
+    }
+
+    static func preset(for gameName: String) -> [ReadArea]? {
         let name = gameName.lowercased().replacingOccurrences(of: " ", with: "")
-        // GTA VI: a párbeszéd a kép alsó negyedében középen, alatta egysoros feladat legalul.
         if name.contains("gtavi") || name.contains("gta6") || name.contains("grandtheftautovi") || name.contains("grandtheftauto6") {
-            return RegionSet(dialogue: ScreenRegion(x: 0.152, y: 0.706, width: 0.698, height: 0.236),
-                             objective: ScreenRegion(x: 0.20, y: 0.942, width: 0.60, height: 0.055),
-                             autoTrack: false)
+            return [
+                ReadArea(name: "Felirat", kind: .dialogue, region: ScreenRegion(x: 0.152, y: 0.706, width: 0.698, height: 0.236)),
+                ReadArea(name: "Feladat", kind: .objective, region: ScreenRegion(x: 0.20, y: 0.942, width: 0.60, height: 0.055)),
+                ReadArea(name: "Tipp (bal fent)", kind: .info, region: ScreenRegion(x: 0.0, y: 0.22, width: 0.28, height: 0.24)),
+                ReadArea(name: "Tipp (középen)", kind: .info, region: ScreenRegion(x: 0.25, y: 0.35, width: 0.50, height: 0.27), enabled: false),
+                ReadArea(name: "Értesítés (jobb fent)", kind: .message, region: ScreenRegion(x: 0.763, y: 0.22, width: 0.237, height: 0.24)),
+                ReadArea(name: "Üzenet (jobb lent)", kind: .message, region: ScreenRegion(x: 0.78, y: 0.785, width: 0.22, height: 0.205)),
+                ReadArea(name: "Helyszín (bal lent)", kind: .other, region: ScreenRegion(x: 0.0, y: 0.743, width: 0.198, height: 0.124), enabled: false),
+            ]
         }
         return nil
+    }
+}
+
+/// A legutóbbi játékkép eltárolása, hogy a beállításoknál háttérként látszódjon.
+enum FrameSnapshot {
+    private static let context = CIContext()
+    static var url: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("lastFrame.jpg")
+    }
+
+    static func image(from frame: CVPixelBuffer, maxWidth: CGFloat = 1280) -> UIImage? {
+        var image = CIImage(cvPixelBuffer: frame)
+        let scale = min(1, maxWidth / image.extent.width)
+        if scale < 1 { image = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale)) }
+        guard let cg = context.createCGImage(image, from: image.extent) else { return nil }
+        return UIImage(cgImage: cg)
+    }
+
+    static func save(_ frame: CVPixelBuffer) {
+        guard let data = image(from: frame)?.jpegData(compressionQuality: 0.7) else { return }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: .atomic)
+    }
+
+    static func load() -> UIImage? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return UIImage(data: data)
     }
 }

@@ -3,13 +3,34 @@ import UIKit
 
 /// A magyar felirat megjelenésének beállítása, élő előnézettel.
 struct SubtitleStyleView: View {
+    /// Játék közben az élő kép; egyébként a legutóbb elmentett játékkép látszik az előnézetben.
+    var liveImage: (() async -> UIImage?)? = nil
     @EnvironmentObject private var store: AppStore
+    @EnvironmentObject private var library: GameLibrary
+    @State private var image: UIImage? = FrameSnapshot.load()
+    @State private var showAreas = false
 
     var body: some View {
         Form {
             Section {
                 preview
                     .listRowInsets(EdgeInsets())
+            } footer: {
+                Text(liveImage != nil ? "Élő kép a PS5-ről: minden változás azonnal látszik." : "Háttérben a PS5 legutóbbi játékképe. Játék közben a felső betűméret gombbal élő képen is állíthatod.")
+            }
+
+            Section {
+                Button {
+                    showAreas = true
+                } label: {
+                    HStack {
+                        Label("Olvasási területek", systemImage: "rectangle.dashed")
+                        Spacer()
+                        Text("\(store.areas.filter(\.enabled).count) bekapcsolva").foregroundStyle(.secondary)
+                    }
+                }
+            } footer: {
+                Text("Itt adhatsz hozzá új területeket (felirat, feladat, tipp, üzenet, egyéb), és állíthatod a helyüket, szélességüket, magasságukat.")
             }
 
             Section("Elhelyezés") {
@@ -28,8 +49,6 @@ struct SubtitleStyleView: View {
                     Text("A magyar felirat pontosan ott jelenik meg, ahol a játék az angolt kiírta, és el is takarja azt.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                Toggle("Felirat helyének automatikus követése", isOn: $store.autoTrack)
-                Toggle("Feladat sáv (fix helyen, legalul)", isOn: $store.objectiveEnabled)
             }
 
             Section("Betű és háttér") {
@@ -42,8 +61,6 @@ struct SubtitleStyleView: View {
                 }
                 .pickerStyle(.segmented)
                 Toggle("Félkövér", isOn: $store.style.bold)
-                ColorPicker("Felirat színe", selection: color(\.dialogueColor), supportsOpacity: false)
-                ColorPicker("Feladat színe", selection: color(\.objectiveColor), supportsOpacity: false)
                 Toggle("Angol szöveg is látszódjon", isOn: $store.showEnglish)
             }
 
@@ -63,42 +80,67 @@ struct SubtitleStyleView: View {
             Section {
                 Button("Alapbeállítások visszaállítása") { store.style = SubtitleStyle() }
             } footer: {
-                Text("A felirat és a feladat sávját játék közben, a kép tetején lévő szaggatott téglalap gombbal tudod ujjal beállítani.")
+                Text("Az egyes területek szövegszínét az Olvasási területeknél állíthatod.")
             }
         }
         .navigationTitle("Felirat megjelenése")
+        .task {
+            guard let liveImage else { return }
+            while !Task.isCancelled {
+                if let frame = await liveImage() { image = frame }
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+        }
+        .fullScreenCover(isPresented: $showAreas) {
+            AreaEditorView(areas: $store.areas, liveImage: liveImage,
+                           reset: {
+                               let name = library.games.first { $0.id == store.selectedGameId }?.name
+                               store.resetAreas(gameName: name)
+                           },
+                           done: { showAreas = false })
+        }
     }
 
+    /// Előnézet: a játékkép, rajta minden bekapcsolt terület mintaszövege a végleges helyén és stílusában.
     private var preview: some View {
-        GeometryReader { geometry in
-            let video = videoRect(in: geometry.size)
-            let size = max(9, video.height * 0.038 * store.style.fontScale)
-            ZStack {
-                LinearGradient(colors: [Color(red: 0.25, green: 0.35, blue: 0.5), Color(red: 0.55, green: 0.45, blue: 0.35)],
-                               startPoint: .top, endPoint: .bottom)
-                VStack(spacing: 4) {
-                    Spacer()
-                    sample("Lucia: Na, gyere már, nincs egész napunk!", color: hexColor(store.style.dialogueColor), size: size)
-                        .frame(width: store.style.placement == .custom ? video.width * store.style.width : nil)
-                        .offset(y: store.style.placement == .custom ? -video.height * (0.9 - store.style.verticalPosition) : 0)
-                    if store.objectiveEnabled {
-                        sample("Menj az őrrel az ajtóhoz.", color: hexColor(store.style.objectiveColor), size: size)
+        ZStack {
+            GeometryReader { geometry in
+                let video = videoRect(in: geometry.size)
+                ZStack(alignment: .topLeading) {
+                    Color.black
+                    if let image {
+                        Image(uiImage: image).resizable()
+                            .frame(width: video.width, height: video.height)
+                            .offset(x: video.minX, y: video.minY)
+                    } else {
+                        LinearGradient(colors: [Color(red: 0.25, green: 0.35, blue: 0.5), Color(red: 0.55, green: 0.45, blue: 0.35)],
+                                       startPoint: .top, endPoint: .bottom)
                     }
                 }
-                .padding(.bottom, video.height * 0.03)
             }
+            SubtitleOverlay(channels: sampleChannels, style: store.style, showEnglish: false,
+                            canRetranslate: false) { _ in }
+                .allowsHitTesting(false)
         }
         .aspectRatio(16 / 9, contentMode: .fit)
     }
 
-    private func sample(_ text: String, color: Color, size: CGFloat) -> some View {
-        Text(text)
-            .font(.system(size: size, weight: store.style.bold ? .semibold : .regular))
-            .foregroundStyle(color)
-            .shadow(color: .black, radius: 1, y: 1)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(.black.opacity(store.style.backgroundOpacity), in: RoundedRectangle(cornerRadius: 5))
+    private var sampleChannels: [SubtitleChannel] {
+        store.areas.filter(\.enabled).map { area in
+            let channel = SubtitleChannel(area: area)
+            switch area.kind {
+            case .dialogue: channel.hungarian = "Lucia: Na, gyere már, nincs egész napunk!"
+            case .objective: channel.hungarian = "Menj az őrrel az ajtóhoz."
+            case .info: channel.hungarian = "Nyomd meg a gombot a futáshoz."
+            case .message: channel.hungarian = "Jason: Hol vagy már?"
+            case .other: channel.hungarian = "Vice City"
+            }
+            if store.style.showPrevious && area.kind == .dialogue { channel.previous = "Jason: Nyugi, mindjárt megyek." }
+            let r = area.region.rect
+            let h = min(r.height, 0.06)
+            channel.box = CGRect(x: r.minX + r.width * 0.2, y: r.maxY - h - 0.01, width: r.width * 0.6, height: h)
+            return channel
+        }
     }
 
     private func slider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, text: String) -> some View {

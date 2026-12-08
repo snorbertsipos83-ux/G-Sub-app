@@ -2,11 +2,13 @@ import Foundation
 import AVFoundation
 import UIKit
 
-/// Egy feliratsáv (párbeszéd vagy feladat) állapota.
+/// Egy olvasási terület szövegének állapota.
 @MainActor
-final class SubtitleChannel: ObservableObject {
-    enum Kind { case dialogue, objective }
-    let kind: Kind
+final class SubtitleChannel: ObservableObject, Identifiable {
+    /// A terület beállítása (helye, fajtája, színe).
+    @Published var area: ReadArea
+    var id: UUID { area.id }
+    var kind: ReadArea.Kind { area.kind }
     /// A felismert angol szöveg.
     @Published var english = ""
     /// A kiírt magyar szöveg.
@@ -24,7 +26,7 @@ final class SubtitleChannel: ObservableObject {
     var handled = ""
     var currentEntry: SubEntry?
 
-    init(kind: Kind) { self.kind = kind }
+    init(area: ReadArea) { self.area = area }
 
     func reset() {
         english = ""; hungarian = ""; source = nil; translating = false; error = nil; box = nil; previous = ""
@@ -44,21 +46,34 @@ final class StreamController: ObservableObject {
     @Published var message: String?
     @Published var knowledgeCount = 0
 
-    let dialogue = SubtitleChannel(kind: .dialogue)
-    let objective = SubtitleChannel(kind: .objective)
+    /// Az olvasási területek szövegei, a területek sorrendjében.
+    @Published private(set) var channels: [SubtitleChannel] = []
 
-    /// A kiolvasott sávok (a beállító nézet élőben módosíthatja).
-    var dialogueRegion = ScreenRegion.dialogueDefault
-    var objectiveRegion = ScreenRegion.objectiveDefault
-    var objectiveEnabled = true
     /// Mennyivel maradjon tovább kint a felirat, miután az eredeti eltűnt (másodperc).
     var holdSeconds = 0
-    /// A sávok automatikus követése (a felirat helyének figyelése).
-    var autoTrack = true
-    /// Jelzi a felületnek, ha az automatikus követés új sávokat talált.
-    var onRegionsChanged: ((ScreenRegion?, ScreenRegion?) -> Void)?
+    /// Szünetelteti az automatikus követést (pl. beállítás közben).
+    var followPaused = false
+    /// Jelzi a felületnek, ha az automatikus követés áthelyezett egy területet.
+    var onAreaMoved: ((ReadArea) -> Void)?
     private var nextTrack = Date.distantPast
-    private var pendingDetection: RegionDetector.Result?
+    private var pendingDetection: [UUID: ScreenRegion] = [:]
+    private var nextSnapshot = Date.distantPast
+
+    /// A területek frissítése: a meglévő szövegek megmaradnak, az újak üresen indulnak.
+    func setAreas(_ areas: [ReadArea]) {
+        let existing = Dictionary(uniqueKeysWithValues: channels.map { ($0.id, $0) })
+        channels = areas.map { area in
+            if let channel = existing[area.id] {
+                if channel.area != area {
+                    if channel.area.region != area.region { channel.box = nil }
+                    channel.area = area
+                }
+                if !area.enabled { channel.reset() }
+                return channel
+            }
+            return SubtitleChannel(area: area)
+        }
+    }
 
     let displayLayer = AVSampleBufferDisplayLayer()
     private var stream: GSStream?
@@ -84,8 +99,7 @@ final class StreamController: ObservableObject {
         self.game = game
         self.ai = ai
         context = []
-        dialogue.reset()
-        objective.reset()
+        channels.forEach { $0.reset() }
         if let game {
             Task {
                 let entries = await Task.detached { library.loadEntries(game.id) }.value
@@ -160,7 +174,7 @@ final class StreamController: ObservableObject {
         }
     }
 
-    /// Félmásodpercenként kiolvassa a két sávot a legutóbbi képkockából.
+    /// Félmásodpercenként kiolvassa az összes bekapcsolt területet a legutóbbi képkockából.
     private func startReading() {
         readerTask?.cancel()
         readerTask = Task { [weak self] in
@@ -168,23 +182,32 @@ final class StreamController: ObservableObject {
                 try? await Task.sleep(nanoseconds: 450_000_000)
                 guard let self, let stream = self.stream,
                       let frame = stream.copyLatestFrame() else { continue }
-                let dialogueRegion = self.dialogueRegion
-                let objectiveRegion = self.objectiveEnabled ? self.objectiveRegion : nil
-                let track = self.autoTrack && Date() >= self.nextTrack
+                let active = self.channels.filter { $0.area.enabled }
+                let regions = active.map { $0.area.region }
+                let track = !self.followPaused && active.contains { $0.area.follow } && Date() >= self.nextTrack
                 if track { self.nextTrack = Date().addingTimeInterval(4) }
+                let snapshot = Date() >= self.nextSnapshot
+                if snapshot { self.nextSnapshot = Date().addingTimeInterval(6) }
                 let result = await Task.detached(priority: .userInitiated) {
-                    () -> (SubtitleReader.Reading, SubtitleReader.Reading, [CGRect]?) in
-                    let d = SubtitleReader.read(frame, region: dialogueRegion)
-                    let o = objectiveRegion.map { SubtitleReader.read(frame, region: $0) } ?? .empty
+                    () -> ([SubtitleReader.Reading], [CGRect]?) in
+                    let readings = regions.map { SubtitleReader.read(frame, region: $0) }
                     let boxes = track ? SubtitleReader.textBoxes(frame, in: RegionDetector.searchArea) : nil
-                    return (d, o, boxes)
+                    if snapshot { FrameSnapshot.save(frame) }
+                    return (readings, boxes)
                 }.value
                 guard !Task.isCancelled else { break }
-                self.process(result.0, in: self.dialogue)
-                self.process(result.1, in: self.objective)
-                if let boxes = result.2 { self.follow(boxes) }
+                for (channel, reading) in zip(active, result.0) where channel.area.enabled {
+                    self.process(reading, in: channel)
+                }
+                if let boxes = result.1 { self.follow(boxes) }
             }
         }
+    }
+
+    /// A legutóbbi képkocka képként (a beállító nézetek élő hátteréhez).
+    func latestImage() async -> UIImage? {
+        guard let frame = stream?.copyLatestFrame() else { return nil }
+        return await Task.detached { FrameSnapshot.image(from: frame, maxWidth: 1280) }.value
     }
 
     /// Csak akkor dolgozunk egy szövegen, ha két egymást követő képen is ugyanaz (nem félig kiírt).
@@ -244,7 +267,7 @@ final class StreamController: ObservableObject {
         // Túl rövid, zajos felismerést nem küldünk el.
         guard text.filter(\.isLetter).count >= 6 else { return }
         var gameName = game?.name ?? "ismeretlen játék"
-        if channel.kind == .objective { gameName += " (ez egy küldetés-feladat, rövid felszólító mondatként fordítsd)" }
+        if let hint = channel.kind.aiHint { gameName += " (\(hint))" }
         let ctx = context
         channel.translating = true
         channel.error = nil
@@ -280,31 +303,43 @@ final class StreamController: ObservableObject {
         if channel.handled == text { show(entry, for: text, in: channel) }
     }
 
-    /// Automatikus követés: a párbeszédes felirat helyét figyeli. Ha két egymást követő keresés ugyanott talál
-    /// feliratot, oda igazítja a sávot. A feladat sávja fix helyen van, azt nem mozgatja.
+    /// Automatikus követés: a követésre beállított területet (általában a párbeszédet) odaigazítja,
+    /// ahol a felirat valóban megjelenik. A többi bekapcsolt terület szövegét figyelmen kívül hagyja.
     private func follow(_ boxes: [CGRect]) {
-        let fixed = objectiveRegion.clamped
-        let objectiveRect = CGRect(x: fixed.x, y: fixed.y, width: fixed.width, height: fixed.height)
-        let candidates = objectiveEnabled ? boxes.filter { !objectiveRect.contains(CGPoint(x: $0.midX, y: $0.midY)) } : boxes
-        let found = RegionDetector.detect(from: candidates)
-        guard var newDialogue = found.dialogue else { return }
-        // A párbeszéd sávja ne lógjon bele a feladat sávjába.
-        if objectiveEnabled, newDialogue.y + newDialogue.height > fixed.y, newDialogue.y < fixed.y {
-            newDialogue.height = fixed.y - newDialogue.y
+        for channel in channels where channel.area.enabled && channel.area.follow {
+            let others = channels.filter { $0.id != channel.id && $0.area.enabled }.map { c -> CGRect in
+                let r = c.area.region.clamped
+                return CGRect(x: r.x, y: r.y, width: r.width, height: r.height)
+            }
+            let candidates = boxes.filter { box in !others.contains { $0.contains(CGPoint(x: box.midX, y: box.midY)) } }
+            guard var found = RegionDetector.detect(from: candidates).dialogue else { continue }
+            // Ne lógjon bele az alatta lévő területekbe.
+            for other in others where other.minY > found.y && other.minY < found.y + found.height
+                && other.maxX > found.x && other.minX < found.x + found.width {
+                found.height = other.minY - found.y
+            }
+            defer { pendingDetection[channel.id] = found }
+            guard let previous = pendingDetection[channel.id], close(previous, found),
+                  !close(channel.area.region, found) else { continue }
+            var area = channel.area
+            area.region = found
+            channel.area = area
+            channel.box = nil
+            onAreaMoved?(area)
         }
-        defer { pendingDetection = found }
-        guard let previous = pendingDetection?.dialogue, close(previous, newDialogue),
-              !close(dialogueRegion, newDialogue) else { return }
-        dialogueRegion = newDialogue
-        onRegionsChanged?(dialogueRegion, nil)
     }
 
     private func close(_ a: ScreenRegion, _ b: ScreenRegion) -> Bool {
         abs(a.x - b.x) < 0.03 && abs(a.y - b.y) < 0.03 && abs(a.width - b.width) < 0.06 && abs(a.height - b.height) < 0.03
     }
 
-    /// Egyszeri sávkeresés (a beállító nézet „Automatikus” gombjához): néhány képkockát elemez.
-    func detectRegionsNow() async -> RegionDetector.Result {
+    /// Egyszeri keresés (a beállító nézet „Automatikus” gombjához): néhány képkockát elemez,
+    /// és visszaadja a talált feliratsávot. A többi terület szövegét kihagyja.
+    func detectRegion(excluding excluded: [ScreenRegion]) async -> ScreenRegion? {
+        let others = excluded.map { r -> CGRect in
+            let c = r.clamped
+            return CGRect(x: c.x, y: c.y, width: c.width, height: c.height)
+        }
         var boxes: [CGRect] = []
         for _ in 0..<4 {
             if let frame = stream?.copyLatestFrame() {
@@ -312,7 +347,8 @@ final class StreamController: ObservableObject {
             }
             try? await Task.sleep(nanoseconds: 400_000_000)
         }
-        return RegionDetector.detect(from: boxes)
+        let candidates = boxes.filter { box in !others.contains { $0.contains(CGPoint(x: box.midX, y: box.midY)) } }
+        return RegionDetector.detect(from: candidates).dialogue
     }
 
     private func remember(en: String, hu: String) {

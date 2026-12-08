@@ -89,7 +89,7 @@ struct HomeView: View {
                 }
 
                 Section {
-                    Text("G-Sub 0.4 · Játékonkénti sávok (GTA VI előbeállítással), nagy feliratfájlok betöltése.")
+                    Text("G-Sub 0.5 · Tetszőleges olvasási területek, beállítás élő játékképen.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
