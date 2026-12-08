@@ -11,6 +11,8 @@ struct StreamView: View {
     @State private var loginPin = ""
     @State private var editingAreas = false
     @State private var editingStyle = false
+    @State private var showCorrections = false
+    @State private var correctionStart: StreamController.HistoryItem?
 
     var body: some View {
         ZStack {
@@ -18,7 +20,13 @@ struct StreamView: View {
             VideoLayerView(layer: controller.displayLayer).ignoresSafeArea()
 
             SubtitleOverlay(channels: controller.channels, style: store.style, showEnglish: store.showEnglish,
-                            canRetranslate: controller.canUseAI) { controller.retranslate($0) }
+                            canRetranslate: controller.canUseAI,
+                            edit: { channel in
+                                correctionStart = controller.history.last { $0.en == channel.handled }
+                                    ?? StreamController.HistoryItem(en: channel.handled, hu: channel.hungarian,
+                                                                    kind: channel.kind, source: channel.source)
+                                showCorrections = true
+                            }) { controller.retranslate($0) }
                 .ignoresSafeArea()
 
             VStack {
@@ -31,6 +39,13 @@ struct StreamView: View {
                         Image(systemName: "rectangle.dashed").font(.title2)
                     }
                     .accessibilityLabel("Olvasási területek")
+                    Button {
+                        correctionStart = nil
+                        showCorrections = true
+                    } label: {
+                        Image(systemName: "pencil.line").font(.title2)
+                    }
+                    .accessibilityLabel("Fordítás javítása")
                     Button {
                         editingStyle = true
                     } label: {
@@ -81,6 +96,10 @@ struct StreamView: View {
                                store.resetAreas(gameName: name)
                            },
                            done: { editingAreas = false })
+        }
+        .sheet(isPresented: $showCorrections) {
+            CorrectionView(controller: controller, initial: correctionStart)
+                .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $editingStyle) {
             NavigationStack {

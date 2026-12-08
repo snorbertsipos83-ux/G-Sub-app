@@ -92,6 +92,51 @@ final class StreamController: ObservableObject {
     private var capturedDirty = 0
     @Published var capturedCount = 0
 
+    /// A legutóbb kiírt sorok (a kézi javításhoz, akkor is, ha a felirat már eltűnt).
+    struct HistoryItem: Identifiable, Equatable {
+        let id = UUID()
+        var en: String
+        var hu: String
+        var kind: ReadArea.Kind
+        var source: SubEntry.Source?
+    }
+    @Published private(set) var history: [HistoryItem] = []
+
+    /// Kézi javítás: a megadott magyar szöveg kerül a tudásbázisba ehhez az angol sorhoz,
+    /// és ha épp kint van a képen, azonnal lecseréli.
+    func correct(en text: String, hu newHu: String) {
+        let hu = newHu.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !hu.isEmpty else { return }
+        let line = TextMatch.splitSpeaker(text).line
+        let huLine = TextMatch.splitSpeaker(hu).line
+        var entry: SubEntry
+        if index == nil { index = SubtitleIndex(entries: []) }
+        if let existing = index?.lookup(line, threshold: 0.95) {
+            entry = existing
+            if entry.originalHu == nil { entry.originalHu = entry.hu }
+            entry.hu = huLine
+            entry.source = .manual
+            entry.checked = true
+            entry.seen = true
+            index?.update(entry)
+        } else {
+            entry = SubEntry(en: line, hu: huLine, source: .manual, checked: true, seen: true)
+            index?.append(entry)
+        }
+        knowledgeCount = index?.entries.count ?? 0
+        unsaved += 1
+        saveKnowledge()
+        let key = TextMatch.normalize(line)
+        if var c = captured[key] { c.hu = huLine; captured[key] = c; capturedDirty += 1 }
+        for i in history.indices where TextMatch.normalize(history[i].en) == key {
+            history[i].hu = hu
+            history[i].source = .manual
+        }
+        for channel in channels where !channel.handled.isEmpty && TextMatch.normalize(channel.handled) == key {
+            show(entry, for: channel.handled, in: channel)
+        }
+    }
+
     init() {
         displayLayer.videoGravity = .resizeAspect
         displayLayer.backgroundColor = UIColor.black.cgColor
@@ -288,6 +333,10 @@ final class StreamController: ObservableObject {
         if !channel.hungarian.isEmpty, channel.hungarian != line { channel.previous = channel.hungarian }
         channel.hungarian = line
         channel.source = entry.source
+        if history.last?.en != text {
+            history.append(HistoryItem(en: text, hu: line, kind: channel.kind, source: entry.source))
+            if history.count > 40 { history.removeFirst(history.count - 40) }
+        }
     }
 
     private func translate(_ text: String, in channel: SubtitleChannel, force: Bool) {

@@ -307,6 +307,19 @@ final class GameLibrary: ObservableObject {
         return result.1
     }
 
+    /// Egy sor fordításának kézi javítása (az eredeti megmarad visszaállításhoz).
+    func updateEntry(in id: UUID, entryId: UUID, hu: String) async {
+        let text = hu.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        var list = await entries(for: id)
+        guard let i = list.firstIndex(where: { $0.id == entryId }), list[i].hu != text else { return }
+        if list[i].originalHu == nil { list[i].originalHu = list[i].hu }
+        list[i].hu = text
+        list[i].source = .manual
+        list[i].checked = true
+        await save(list, for: id)
+    }
+
     /// A játék közben gyűjtött sorok törlése.
     func clearCaptured(_ id: UUID) async {
         await Task.detached { self.writeCaptured([], for: id) }.value

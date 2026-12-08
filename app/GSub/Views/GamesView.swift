@@ -193,7 +193,7 @@ struct GameDetailView: View {
                 } header: {
                     Text("Törlés")
                 } footer: {
-                    Text("A feliratfájl törlése után újra betöltheted ugyanazt vagy egy javított változatot. Egy-egy sort a lenti keresőben, balra húzással is törölhetsz.")
+                    Text("A feliratfájl törlése után újra betöltheted ugyanazt vagy egy javított változatot. Egy-egy sort a lenti keresőben balra húzással törölhetsz, rákoppintva pedig kézzel javíthatod.")
                 }
 
                 Section("Keresés a feliratok között") {
@@ -202,11 +202,23 @@ struct GameDetailView: View {
                         .submitLabel(.search)
                         .onSubmit(runSearch)
                     ForEach(results) { entry in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(entry.en).font(.caption).foregroundStyle(.secondary)
-                            Text(entry.hu)
-                            if let original = entry.originalHu {
-                                Text("Eredeti: \(original)").font(.caption2).foregroundStyle(.orange)
+                        NavigationLink {
+                            TranslationEditor(english: entry.en, current: entry.hu) { hu in
+                                Task {
+                                    await library.updateEntry(in: gameId, entryId: entry.id, hu: hu)
+                                    await reload()
+                                }
+                            }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(entry.en).font(.caption).foregroundStyle(.secondary)
+                                Text(entry.hu)
+                                if entry.source == .manual {
+                                    Label("Kézzel javítva", systemImage: "pencil").font(.caption2).foregroundStyle(.green)
+                                }
+                                if let original = entry.originalHu {
+                                    Text("Eredeti: \(original)").font(.caption2).foregroundStyle(.orange)
+                                }
                             }
                         }
                         .swipeActions {

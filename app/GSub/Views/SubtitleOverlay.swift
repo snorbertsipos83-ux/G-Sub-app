@@ -28,6 +28,7 @@ struct SubtitleOverlay: View {
     let style: SubtitleStyle
     let showEnglish: Bool
     let canRetranslate: Bool
+    var edit: ((SubtitleChannel) -> Void)? = nil
     let retranslate: (SubtitleChannel) -> Void
 
     var body: some View {
@@ -36,7 +37,7 @@ struct SubtitleOverlay: View {
             ZStack(alignment: .topLeading) {
                 ForEach(channels) { channel in
                     ChannelLayer(channel: channel, video: video, style: style, showEnglish: showEnglish,
-                                 canRetranslate: canRetranslate) { retranslate(channel) }
+                                 canRetranslate: canRetranslate, edit: edit.map { e in { e(channel) } }) { retranslate(channel) }
                 }
             }
         }
@@ -50,6 +51,7 @@ private struct ChannelLayer: View {
     let style: SubtitleStyle
     let showEnglish: Bool
     let canRetranslate: Bool
+    let edit: (() -> Void)?
     let retranslate: () -> Void
 
     var body: some View {
@@ -71,6 +73,7 @@ private struct ChannelLayer: View {
                     let frame = layout()
                     ChannelBubble(channel: channel, color: hexColor(channel.area.color), fontSize: fontSize, style: style,
                                   showEnglish: showEnglish, canRetranslate: canRetranslate, retranslate: retranslate)
+                        .onTapGesture { if !channel.handled.isEmpty { edit?() } }
                         .frame(width: frame.width, height: max(frame.maxY, 1), alignment: .bottom)
                         .offset(x: frame.minX, y: 0)
                 }
