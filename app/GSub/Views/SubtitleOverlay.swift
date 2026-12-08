@@ -155,14 +155,14 @@ struct ChannelBubble: View {
                 }
             } else if channel.translating {
                 HStack(spacing: 6) {
-                    ProgressView().tint(.white).scaleEffect(0.8)
-                    Text("Fordítás…").font(.system(size: max(11, fontSize * 0.7))).foregroundStyle(.white.opacity(0.85))
+                    ProgressView().tint(textColor).scaleEffect(0.8)
+                    Text("Fordítás…").font(.system(size: max(11, fontSize * 0.7))).foregroundColor(textColor.opacity(0.85))
                 }
             }
             if !channel.english.isEmpty && (showEnglish || (channel.hungarian.isEmpty && !channel.translating)) {
                 Text(channel.english)
                     .font(.system(size: channel.hungarian.isEmpty ? fontSize : max(10, fontSize * 0.6)))
-                    .foregroundStyle(.white.opacity(channel.hungarian.isEmpty ? 1 : 0.7))
+                    .foregroundColor(textColor.opacity(channel.hungarian.isEmpty ? 1 : 0.7))
                     .multilineTextAlignment(.center)
             }
             if let error = channel.error {
@@ -170,8 +170,8 @@ struct ChannelBubble: View {
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 5)
-        .background(boxColor.opacity(channel.hungarian.isEmpty && !channel.translating ? 0 : style.backgroundOpacity),
-                    in: RoundedRectangle(cornerRadius: 6))
+        // A doboz minden kiírt szöveg mögött ott van (akkor is, ha még csak az angol látszik).
+        .background(boxColor.opacity(style.backgroundOpacity), in: RoundedRectangle(cornerRadius: 6))
         .animation(.easeOut(duration: 0.12), value: channel.hungarian)
     }
 }
