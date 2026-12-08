@@ -20,6 +20,8 @@ final class SubtitleState {
         float lh = -1; int ln = 1;
         /** A beszélő nevének színe a játékban (0 = nincs). */
         int speakerColor = 0;
+        /** Saját betűméret ennél a területnél (1 = a fő betűméret). */
+        float fs = 1;
     }
 
     float fontScale = 1f;
@@ -67,6 +69,7 @@ final class SubtitleState {
                 it.kind = o.optString("kind", "dialogue");
                 try {
                     it.color = 0xff000000 | Integer.parseInt(o.optString("color", "ffffff"), 16);
+                    it.fs = (float) o.optDouble("fs", 1);
                 } catch (NumberFormatException ignored) { }
                 if (o.has("sc")) {
                     try { it.speakerColor = 0xff000000 | Integer.parseInt(o.optString("sc"), 16); } catch (NumberFormatException ignored) { }

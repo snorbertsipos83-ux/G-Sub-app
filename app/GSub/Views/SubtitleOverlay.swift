@@ -61,7 +61,7 @@ private struct ChannelLayer: View {
             || (style.showPrevious && !channel.previous.isEmpty && !channel.english.isEmpty) {
             let scale = channel.kind == .dialogue || channel.kind == .objective ? 1.0 : 0.8
             let place = layout()
-            let fallback: CGFloat = max(1, video.height * 0.038 * CGFloat(style.fontScale) * CGFloat(scale))
+            let fallback: CGFloat = max(1, video.height * 0.038 * CGFloat(style.fontScale) * CGFloat(scale) * CGFloat(channel.area.fontScale ?? 1))
             let fontSize: CGFloat = place.font ?? fallback
             // Egyetlen doboz: pontosan ott, ahol az angol szöveg volt, legalább akkora, hogy letakarja,
             // és benne a magyar felirat.
@@ -97,7 +97,7 @@ private struct ChannelLayer: View {
                            y: video.minY + (box.minY - 0.005) * video.height,
                            width: (box.width + 0.012) * video.width,
                            height: (box.height + 0.010) * video.height)
-        let base: CGFloat = max(1, CGFloat(lineHeight) * video.height * 0.92 * CGFloat(style.fontScale))
+        let base: CGFloat = max(1, CGFloat(lineHeight) * video.height * 0.92 * CGFloat(style.fontScale) * CGFloat(channel.area.fontScale ?? 1))
         let pad = max(3, base * 0.4)
         // Kicsit szélesebb is lehet az angolnál (a magyar általában hosszabb), de a területen belül marad.
         let textWidth = max(10, min(max(cover.width, min(cover.width * 1.25, area.width * video.width)), video.width) - pad * 2)

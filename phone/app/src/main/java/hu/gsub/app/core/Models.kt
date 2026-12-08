@@ -84,6 +84,8 @@ data class ReadArea(
     val enabled: Boolean = true,
     val color: String = kind.defaultColor,
     val follow: Boolean = false,
+    /** Saját betűméret ennél a területnél (a fő betűmérethez képest). */
+    val fontScale: Double = 1.0,
 )
 
 object AreaPresets {

@@ -113,7 +113,7 @@ struct HomeView: View {
                 }
 
                 Section {
-                    Text("G-Sub 0.12 · Részletes dobozbeállítás, terület duplikálása, magyar hang.")
+                    Text("G-Sub 0.13 · Területenként külön betűméret.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }.listRowBackground(GlassRowBackground())

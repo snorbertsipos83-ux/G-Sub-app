@@ -81,7 +81,7 @@ private fun ChannelLayer(ch: SubtitleChannel, video: Rect, style: SubtitleStyle,
     if (!visible || video.width <= 0f) return
     val density = LocalDensity.current
     val scale = if (ch.kind.isMain) 1.0 else 0.8
-    var fontPx = maxOf(1.0, video.height * 0.038 * style.fontScale * scale).toFloat()
+    var fontPx = maxOf(1.0, video.height * 0.038 * style.fontScale * scale * ch.area.fontScale).toFloat()
     val vw = video.width; val vh = video.height
     val measurer = rememberTextMeasurer()
 
@@ -95,7 +95,7 @@ private fun ChannelLayer(ch: SubtitleChannel, video: Rect, style: SubtitleStyle,
         val area = ch.area.region.rect
         val c = Rect((video.left + (box0.x - 0.006) * vw).toFloat(), (video.top + (box0.y - 0.005) * vh).toFloat(),
             (video.left + (box0.maxX + 0.006) * vw).toFloat(), (video.top + (box0.maxY + 0.005) * vh).toFloat())
-        val base = maxOf(1f, (lh * vh * 0.92 * style.fontScale).toFloat())
+        val base = maxOf(1f, (lh * vh * 0.92 * style.fontScale * ch.area.fontScale).toFloat())
         val pad = maxOf(3f, base * 0.4f)
         val textW = maxOf(10f, minOf(maxOf(c.width, minOf(c.width * 1.25f, (area.w * vw).toFloat())), vw) - pad * 2)
         var size = base

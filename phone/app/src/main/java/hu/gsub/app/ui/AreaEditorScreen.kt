@@ -181,6 +181,7 @@ private fun Panel(selectedId: String?, select: (String?) -> Unit, detect: (suspe
                 }
             }
             ToggleRow("Bekapcsolva", sel.enabled) { update(sel.copy(enabled = it)) }
+            FineRow("Betűméret ennél a területnél", sel.fontScale, 0.1..4.0, 0.01, "%") { update(sel.copy(fontScale = it)) }
             Text("Szöveg színe", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp, top = 6.dp))
             Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 swatches.forEach { hex ->

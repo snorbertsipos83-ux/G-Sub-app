@@ -62,7 +62,7 @@ final class OverlayView extends View {
 
         for (SubtitleState.Item it : s.items) {
             boolean minor = !"dialogue".equals(it.kind) && !"objective".equals(it.kind);
-            float fontPx = Math.max(1f, H * 0.038f * s.fontScale * (minor ? 0.8f : 1f));
+            float fontPx = Math.max(1f, H * 0.038f * s.fontScale * it.fs * (minor ? 0.8f : 1f));
             textPaint.setTextSize(fontPx);
             textPaint.setTypeface(Typeface.create(Typeface.DEFAULT, s.bold ? Typeface.BOLD : Typeface.NORMAL));
             textPaint.setColor(whiteBox ? 0xff000000 : it.color);
@@ -75,7 +75,7 @@ final class OverlayView extends View {
                 // Az eredeti angol felirathoz igazítva: ugyanakkora betű, ugyanabban a sávban,
                 // legfeljebb eggyel több sorban; ha így sem fér el, kicsit kisebb betű (legfeljebb 60%-ig).
                 cover = new RectF((it.bx - 0.006f) * W, (it.by - 0.005f) * H, (it.bx + it.bw + 0.006f) * W, (it.by + it.bh + 0.005f) * H);
-                float base = Math.max(1f, it.lh * H * 0.92f * s.fontScale);
+                float base = Math.max(1f, it.lh * H * 0.92f * s.fontScale * it.fs);
                 float pad = Math.max(3f, base * 0.4f);
                 float textW = Math.max(10f, Math.min(Math.max(cover.width(), Math.min(cover.width() * 1.25f, it.aw * W)), W) - pad * 2);
                 float size = base, minimum = base * 0.6f;

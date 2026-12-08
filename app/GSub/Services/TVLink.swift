@@ -232,7 +232,7 @@ final class TVLink: ObservableObject {
 
     static func item(text: String, area: ReadArea, box: CGRect?, lineHeight: Double? = nil, lineCount: Int = 1, speakerColor: String? = nil) -> [String: Any] {
         var item: [String: Any] = [
-            "text": text, "kind": area.kind.rawValue, "color": area.color,
+            "text": text, "kind": area.kind.rawValue, "color": area.color, "fs": area.fontScale ?? 1,
             "ax": area.region.clamped.x, "ay": area.region.clamped.y,
             "aw": area.region.clamped.width, "ah": area.region.clamped.height,
         ]

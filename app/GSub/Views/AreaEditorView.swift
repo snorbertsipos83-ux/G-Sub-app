@@ -84,12 +84,27 @@ struct AreaEditorView: View {
         }
     }
 
+    /// Saját betűméret ennél a területnél (a „Felirat megjelenése” betűméretéhez képest).
+    private func areaFontScale(_ i: Int) -> some View {
+        let value = Binding(get: { areas[i].fontScale ?? 1 }, set: { areas[i].fontScale = $0 })
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text("Betűméret ennél a területnél")
+                Spacer()
+                Text("\(Int((value.wrappedValue * 100).rounded()))%").foregroundStyle(.secondary).monospacedDigit()
+                Stepper("", value: value, in: 0.1...4, step: 0.01).labelsHidden()
+            }
+            Slider(value: value, in: 0.1...4)
+        }
+    }
+
     /// Másolat a területről (ugyanaz a fajta, méret és szín), közvetlenül alatta vagy fölötte, hogy máshová húzható legyen.
     private func duplicate(_ id: UUID) {
         guard let i = areas.firstIndex(where: { $0.id == id }) else { return }
         let source = areas[i]
         var copy = ReadArea(name: source.name + " (másolat)", kind: source.kind, region: source.region, enabled: true, follow: false)
         copy.color = source.color
+        copy.fontScale = source.fontScale
         var r = source.region
         let below = r.y + r.height * 2 + 0.01 <= 1
         r.y = below ? r.y + r.height + 0.01 : max(0, r.y - r.height - 0.01)
@@ -124,6 +139,7 @@ struct AreaEditorView: View {
                             ForEach(ReadArea.Kind.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
                         }
                         Toggle("Bekapcsolva", isOn: $areas[i].enabled)
+                        areaFontScale(i)
                         ColorPicker("Szöveg színe", selection: colorBinding(i), supportsOpacity: false)
                         if areas[i].kind == .dialogue {
                             Toggle("Felirat helyének követése", isOn: $areas[i].follow)

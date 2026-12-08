@@ -268,6 +268,8 @@ struct ReadArea: Codable, Identifiable, Equatable {
     var color: String
     /// A felirat helyének automatikus követése (csak párbeszédnél van értelme).
     var follow = false
+    /// Saját betűméret ennél a területnél (a fő betűmérethez képest; nil = 100%).
+    var fontScale: Double?
 
     init(name: String? = nil, kind: Kind, region: ScreenRegion, enabled: Bool = true, follow: Bool = false) {
         self.name = name ?? kind.title
