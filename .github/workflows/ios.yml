@@ -3,6 +3,9 @@ name: G-Sub iPhone
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'tv/**'
+      - '.github/workflows/tv.yml'
   workflow_dispatch:
 
 permissions:

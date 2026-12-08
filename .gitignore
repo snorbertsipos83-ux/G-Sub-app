@@ -6,3 +6,7 @@ app/GSub.xcodeproj/
 app/Payload/
 *.ipa
 .DS_Store
+tv/*.jks
+tv/.gradle/
+tv/build/
+tv/app/build/

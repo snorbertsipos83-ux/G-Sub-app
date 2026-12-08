@@ -1,0 +1,42 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'hu.gsub.tv'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'hu.gsub.tv'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    // Az aláíró kulcs nincs a tárolóban: a fordító gép adja meg környezeti változókban.
+    // Mindig ugyanaz a kulcs kell, hogy az új változat a régire települjön.
+    def ks = System.getenv('GSUB_KEYSTORE')
+    signingConfigs {
+        if (ks != null && new File(ks).exists()) {
+            gsub {
+                storeFile new File(ks)
+                storePassword System.getenv('GSUB_KEYSTORE_PASSWORD')
+                keyAlias 'gsub'
+                keyPassword System.getenv('GSUB_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig (ks != null && new File(ks).exists()) ? signingConfigs.gsub : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

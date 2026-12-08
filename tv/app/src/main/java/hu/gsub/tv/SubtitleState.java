@@ -1,0 +1,66 @@
+package hu.gsub.tv;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** A telefonról kapott felirat-állapot: a megjelenítés beállításai és a kiírandó szövegek. */
+final class SubtitleState {
+    static final class Item {
+        String text = "";
+        int color = 0xffffffff;
+        String kind = "dialogue";
+        /** Az angol szöveg helye a képen (0..1), ha ismert: ide kerül a magyar, letakarva az angolt. */
+        float bx = -1, by = -1, bw = 0, bh = 0;
+        /** Az olvasási terület (0..1). */
+        float ax = 0.15f, ay = 0.7f, aw = 0.7f, ah = 0.2f;
+    }
+
+    float fontScale = 1f;
+    float backgroundOpacity = 0.8f;
+    boolean bold = true;
+    String box = "black";
+    boolean custom = false;
+    float verticalPosition = 0.8f;
+    float width = 0.75f;
+    float horizontalPosition = 0.5f;
+    final List<Item> items = new ArrayList<>();
+
+    static SubtitleState parse(JSONObject json) {
+        SubtitleState s = new SubtitleState();
+        JSONObject st = json.optJSONObject("style");
+        if (st != null) {
+            s.fontScale = (float) st.optDouble("fontScale", 1);
+            s.backgroundOpacity = (float) st.optDouble("backgroundOpacity", 0.8);
+            s.bold = st.optBoolean("bold", true);
+            s.box = st.optString("box", "black");
+            s.custom = "custom".equals(st.optString("placement", "overOriginal"));
+            s.verticalPosition = (float) st.optDouble("verticalPosition", 0.8);
+            s.width = (float) st.optDouble("width", 0.75);
+            s.horizontalPosition = (float) st.optDouble("horizontalPosition", 0.5);
+        }
+        JSONArray arr = json.optJSONArray("items");
+        if (arr != null) {
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                Item it = new Item();
+                it.text = o.optString("text", "");
+                it.kind = o.optString("kind", "dialogue");
+                try {
+                    it.color = 0xff000000 | Integer.parseInt(o.optString("color", "ffffff"), 16);
+                } catch (NumberFormatException ignored) { }
+                if (o.has("bx")) {
+                    it.bx = (float) o.optDouble("bx"); it.by = (float) o.optDouble("by");
+                    it.bw = (float) o.optDouble("bw"); it.bh = (float) o.optDouble("bh");
+                }
+                it.ax = (float) o.optDouble("ax", it.ax); it.ay = (float) o.optDouble("ay", it.ay);
+                it.aw = (float) o.optDouble("aw", it.aw); it.ah = (float) o.optDouble("ah", it.ah);
+                if (!it.text.isEmpty()) s.items.add(it);
+            }
+        }
+        return s;
+    }
+}

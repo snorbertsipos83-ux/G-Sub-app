@@ -1,0 +1,73 @@
+name: G-Sub TV (Android)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tv/**'
+      - '.github/workflows/tv.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gsub-tv-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      # Az aláíró kulcs a GitHub gyorsítótárában marad meg a futások között (nem kerül a nyilvános tárolóba).
+      # Ha egyszer elveszne, a tévén egyszer el kell távolítani a régi appot az új telepítése előtt.
+      - name: Aláíró kulcs visszatöltése
+        id: keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.gsub-keystore
+          key: gsub-tv-keystore-v1
+
+      - name: Aláíró kulcs létrehozása (csak első alkalommal)
+        if: steps.keystore.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.gsub-keystore
+          openssl rand -hex 16 > ~/.gsub-keystore/password
+          keytool -genkeypair -keystore ~/.gsub-keystore/gsub-tv.jks -alias gsub -keyalg RSA -keysize 2048 \
+            -validity 20000 -storepass "$(cat ~/.gsub-keystore/password)" -keypass "$(cat ~/.gsub-keystore/password)" \
+            -dname "CN=G-Sub TV"
+
+      - name: APK fordítása
+        run: |
+          export GSUB_KEYSTORE=~/.gsub-keystore/gsub-tv.jks
+          export GSUB_KEYSTORE_PASSWORD="$(cat ~/.gsub-keystore/password)"
+          gradle -p tv assembleRelease --no-daemon --stacktrace
+
+      - name: APK elnevezése
+        run: cp tv/app/build/outputs/apk/release/app-release.apk G-Sub-TV.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: G-Sub-TV
+          path: G-Sub-TV.apk
+
+      # Állandó letöltési cím a tévé Downloader appjához:
+      # https://github.com/snorbertsipos83-ux/G-Sub-app/releases/download/tv/G-Sub-TV.apk
+      - name: Közzététel állandó címen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view tv >/dev/null 2>&1 || gh release create tv --title "G-Sub TV" --notes "A tévés app legfrissebb változata." --latest=false
+          gh release upload tv G-Sub-TV.apk --clobber
