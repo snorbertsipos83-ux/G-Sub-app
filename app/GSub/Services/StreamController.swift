@@ -23,6 +23,8 @@ final class SubtitleChannel: ObservableObject, Identifiable {
     /// Az eredeti angol felirat sormagassága és sorainak száma (ehhez igazodik a magyar).
     @Published var lineHeight: Double?
     @Published var lineCount = 1
+    /// A beszélő nevének színe a játékban (hexában), ha színes.
+    @Published var speakerColor: String?
     var clearTask: Task<Void, Never>?
 
     var lastSeen = ""
@@ -33,7 +35,7 @@ final class SubtitleChannel: ObservableObject, Identifiable {
 
     func reset() {
         english = ""; hungarian = ""; source = nil; translating = false; error = nil; box = nil; previous = ""
-        lineHeight = nil; lineCount = 1
+        lineHeight = nil; lineCount = 1; speakerColor = nil
         clearTask?.cancel(); clearTask = nil
         lastSeen = ""; handled = ""; currentEntry = nil
     }
@@ -318,7 +320,7 @@ final class StreamController: ObservableObject {
     func sendToTV() {
         guard let tv, tv.status == .connected else { return }
         let items = channels.filter { $0.area.enabled && !$0.hungarian.isEmpty }
-            .map { TVLink.item(text: $0.hungarian, area: $0.area, box: $0.box, lineHeight: $0.lineHeight, lineCount: $0.lineCount) }
+            .map { TVLink.item(text: $0.hungarian, area: $0.area, box: $0.box, lineHeight: $0.lineHeight, lineCount: $0.lineCount, speakerColor: $0.speakerColor) }
         tv.send(items: items, style: tvStyle)
     }
 
@@ -342,6 +344,9 @@ final class StreamController: ObservableObject {
             if box != channel.box { channel.box = box }
             if let lh = reading.lineHeight, lh != channel.lineHeight { channel.lineHeight = lh }
             if reading.lineCount != channel.lineCount { channel.lineCount = reading.lineCount }
+            if !TextMatch.splitSpeaker(text).speaker.isEmpty, reading.speakerColor != channel.speakerColor {
+                channel.speakerColor = reading.speakerColor
+            }
         }
 
         guard text != channel.handled else { return }

@@ -4,6 +4,26 @@ import CoreVideo
 import CoreImage
 import UIKit
 
+/// A beszélő nevének színe a kiolvasott képpontokból (RGBA).
+enum SpeakerColor {
+    static func estimate(pixels: [UInt8], count: Int) -> String? {
+        var samples: [(v: Int, r: Int, g: Int, b: Int)] = []
+        for i in 0..<count {
+            let r = Int(pixels[i * 4]), g = Int(pixels[i * 4 + 1]), b = Int(pixels[i * 4 + 2])
+            samples.append((max(r, g, b), r, g, b))
+        }
+        // A betűk a legvilágosabb képpontok (a háttér és az árnyék sötétebb).
+        let bright = samples.filter { $0.v > 120 }.sorted { $0.v > $1.v }
+        guard bright.count >= 6 else { return nil }
+        let top = bright.prefix(max(6, bright.count / 4))
+        let r = top.map(\.r).reduce(0, +) / top.count, g = top.map(\.g).reduce(0, +) / top.count, b = top.map(\.b).reduce(0, +) / top.count
+        let mx = max(r, g, b), mn = min(r, g, b)
+        // Fehér vagy szürke: nincs külön szín.
+        guard mx > 0, Double(mx - mn) / Double(mx) > 0.28 else { return nil }
+        return String(format: "%02x%02x%02x", r, g, b)
+    }
+}
+
 /// Egy sáv a képen, a kép méretéhez viszonyítva (0...1), bal felső sarokból mérve.
 struct ScreenRegion: Codable, Equatable {
     var x: Double
@@ -37,6 +57,8 @@ enum SubtitleReader {
         /** Az angol sorok átlagos magassága (a kép magasságához képest) és a sorok száma: ehhez igazodik a magyar betűméret. */
         var lineHeight: Double? = nil
         var lineCount = 1
+        /// A beszélő nevének színe a játékban (pl. "Lucia:" kékkel), hexában; nil, ha fehér vagy nincs név.
+        var speakerColor: String? = nil
         static let empty = Reading(text: "", box: nil)
     }
 
@@ -56,13 +78,20 @@ enum SubtitleReader {
             return .empty
         }
         // Sorok a teljes képhez viszonyítva, bal felső sarokból mérve.
-        var lines: [(text: String, rect: CGRect)] = (request.results ?? []).compactMap { observation in
-            guard let candidate = observation.topCandidates(1).first, candidate.confidence > 0.4 else { return nil }
-            let b = observation.boundingBox
+        func toImage(_ b: CGRect) -> CGRect {
             let h = b.height * roi.height
-            let rect = CGRect(x: roi.minX + b.minX * roi.width, y: 1 - (roi.minY + b.minY * roi.height) - h,
-                              width: b.width * roi.width, height: h)
-            return (candidate.string, rect)
+            return CGRect(x: roi.minX + b.minX * roi.width, y: 1 - (roi.minY + b.minY * roi.height) - h,
+                          width: b.width * roi.width, height: h)
+        }
+        var lines: [(text: String, rect: CGRect, speaker: CGRect?)] = (request.results ?? []).compactMap { observation in
+            guard let candidate = observation.topCandidates(1).first, candidate.confidence > 0.4 else { return nil }
+            var speaker: CGRect?
+            let text = candidate.string
+            if let r = text.range(of: "^[A-Z][A-Za-z0-9 .'\\-]{0,28}:", options: .regularExpression),
+               let box = try? candidate.boundingBox(for: r) {
+                speaker = toImage(box.boundingBox)
+            }
+            return (text, toImage(observation.boundingBox), speaker)
         }
         if cluster, lines.count > 1 {
             // Alulról felfelé: az alsó sorhoz csak a hozzá közeli, vele egy oszlopban lévő sorok tartoznak.
@@ -92,7 +121,26 @@ enum SubtitleReader {
         }
         let heights = rows.map(\.height).sorted()
         let median = heights[heights.count / 2]
-        return Reading(text: text, box: box, lineHeight: Double(median), lineCount: rows.count)
+        let color = lines.first(where: { $0.speaker != nil })?.speaker.flatMap { dominantColor(frame, in: $0) }
+        return Reading(text: text, box: box, lineHeight: Double(median), lineCount: rows.count, speakerColor: color)
+    }
+
+    private static let colorContext = CIContext(options: [.workingColorSpace: NSNull()])
+
+    /// A szöveg színe egy kis területen: a legvilágosabb képpontok átlaga. Fehér/szürke szövegnél nil.
+    static func dominantColor(_ frame: CVPixelBuffer, in rect: CGRect) -> String? {
+        let w = CGFloat(CVPixelBufferGetWidth(frame)), h = CGFloat(CVPixelBufferGetHeight(frame))
+        // A CIImage bal alsó sarokból mér.
+        let crop = CGRect(x: rect.minX * w, y: (1 - rect.maxY) * h, width: rect.width * w, height: rect.height * h).integral
+        guard crop.width >= 4, crop.height >= 4 else { return nil }
+        let outW = 48, outH = 12
+        let image = CIImage(cvPixelBuffer: frame).cropped(to: crop)
+            .transformed(by: CGAffineTransform(translationX: -crop.minX, y: -crop.minY))
+            .transformed(by: CGAffineTransform(scaleX: CGFloat(outW) / crop.width, y: CGFloat(outH) / crop.height))
+        var pixels = [UInt8](repeating: 0, count: outW * outH * 4)
+        colorContext.render(image, toBitmap: &pixels, rowBytes: outW * 4, bounds: CGRect(x: 0, y: 0, width: outW, height: outH),
+                            format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+        return SpeakerColor.estimate(pixels: pixels, count: outW * outH)
     }
 
     /// A felismert szövegsorok helye (bal felső sarokból mért, 0...1) egy keresési területen belül.

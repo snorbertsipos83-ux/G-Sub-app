@@ -12,11 +12,31 @@ import kotlin.math.roundToInt
 
 /** Az angol szöveg kiolvasása a játék képéből (Google ML Kit, a telefonon helyben). */
 object SubtitleReader {
-    data class Reading(val text: String, val box: NRect?, val lineHeight: Double? = null, val lineCount: Int = 1) { companion object { val EMPTY = Reading("", null) } }
-    private data class Line(val text: String, val rect: NRect)
+    data class Reading(val text: String, val box: NRect?, val lineHeight: Double? = null, val lineCount: Int = 1, val speakerColor: String? = null) { companion object { val EMPTY = Reading("", null) } }
+    private data class Line(val text: String, val rect: NRect, val speaker: NRect? = null)
 
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     private val word2 = Regex("[A-Za-z]{2,}")
+    private val speakerRegex = Regex("^[A-Z][A-Za-z0-9 .'\\-]{0,28}:")
+
+    /** A szöveg színe egy kis területen: a legvilágosabb képpontok átlaga. Fehér/szürke szövegnél null. */
+    fun dominantColor(frame: Bitmap, r: NRect): String? {
+        val x = (r.x * frame.width).roundToInt().coerceIn(0, frame.width - 1)
+        val y = (r.y * frame.height).roundToInt().coerceIn(0, frame.height - 1)
+        val w = (r.w * frame.width).roundToInt().coerceIn(1, frame.width - x)
+        val h = (r.h * frame.height).roundToInt().coerceIn(1, frame.height - y)
+        if (w < 4 || h < 4) return null
+        val small = Bitmap.createScaledBitmap(Bitmap.createBitmap(frame, x, y, w, h), 48, 12, true)
+        val px = IntArray(48 * 12); small.getPixels(px, 0, 48, 0, 0, 48, 12)
+        val bright = px.map { Triple((it shr 16) and 255, (it shr 8) and 255, it and 255) }
+            .filter { maxOf(it.first, it.second, it.third) > 120 }.sortedByDescending { maxOf(it.first, it.second, it.third) }
+        if (bright.size < 6) return null
+        val top = bright.take(maxOf(6, bright.size / 4))
+        val rr = top.sumOf { it.first } / top.size; val gg = top.sumOf { it.second } / top.size; val bb = top.sumOf { it.third } / top.size
+        val mx = maxOf(rr, gg, bb); val mn = minOf(rr, gg, bb)
+        if (mx == 0 || (mx - mn).toDouble() / mx <= 0.28) return null
+        return "%02x%02x%02x".format(rr, gg, bb)
+    }
 
     /** A megadott terület sorai, a teljes képhez viszonyítva. Háttérszálon hívandó. */
     private fun lines(frame: Bitmap, region: ScreenRegion, minHeight: Double): List<Line> {
@@ -32,8 +52,16 @@ object SubtitleReader {
         finally { if (crop !== frame) crop.recycle() }
         return result.textBlocks.flatMap { it.lines }.mapNotNull { line ->
             val b = line.boundingBox ?: return@mapNotNull null
-            val rect = NRect((x + b.left).toDouble() / fw, (y + b.top).toDouble() / fh, b.width().toDouble() / fw, b.height().toDouble() / fh)
-            if (rect.h < minHeight) null else Line(line.text, rect)
+            fun norm(r: android.graphics.Rect) = NRect((x + r.left).toDouble() / fw, (y + r.top).toDouble() / fh, r.width().toDouble() / fw, r.height().toDouble() / fh)
+            val rect = norm(b)
+            // A beszélő neve ("Lucia:"): az első szavak a kettőspontig, hogy a színét ki lehessen olvasni.
+            var speaker: NRect? = null
+            if (speakerRegex.containsMatchIn(line.text)) {
+                val els = line.elements
+                val end = els.take(4).indexOfFirst { it.text.endsWith(":") }
+                if (end >= 0) speaker = els.take(end + 1).mapNotNull { it.boundingBox?.let(::norm) }.reduceOrNull { a, c -> a.union(c) }
+            }
+            if (rect.h < minHeight) null else Line(line.text, rect, speaker)
         }
     }
 
@@ -64,7 +92,8 @@ object SubtitleReader {
             if (i >= 0) rows[i] = rows[i].union(l.rect) else rows.add(l.rect)
         }
         val heights = rows.map { it.h }.sorted()
-        return Reading(text, list.drop(1).fold(list[0].rect) { a, l -> a.union(l.rect) }, heights[heights.size / 2], rows.size)
+        val color = list.firstOrNull { it.speaker != null }?.speaker?.let { dominantColor(frame, it) }
+        return Reading(text, list.drop(1).fold(list[0].rect) { a, l -> a.union(l.rect) }, heights[heights.size / 2], rows.size, color)
     }
 
     /** A felismert szövegsorok helye egy keresési területen belül. */

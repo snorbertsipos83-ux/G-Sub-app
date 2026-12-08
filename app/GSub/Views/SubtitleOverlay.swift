@@ -61,7 +61,8 @@ private struct ChannelLayer: View {
             || (style.showPrevious && !channel.previous.isEmpty && !channel.english.isEmpty) {
             let scale = channel.kind == .dialogue || channel.kind == .objective ? 1.0 : 0.8
             let place = layout()
-            let fontSize = place.font ?? max(1, video.height * 0.038 * style.fontScale * scale)
+            let fallback: CGFloat = max(1, video.height * 0.038 * CGFloat(style.fontScale) * CGFloat(scale))
+            let fontSize: CGFloat = place.font ?? fallback
             // Egyetlen doboz: pontosan ott, ahol az angol szöveg volt, legalább akkora, hogy letakarja,
             // és benne a magyar felirat.
             ChannelBubble(channel: channel, color: hexColor(channel.area.color), fontSize: fontSize, style: style,
@@ -91,7 +92,7 @@ private struct ChannelLayer: View {
                            y: video.minY + (box.minY - 0.005) * video.height,
                            width: (box.width + 0.012) * video.width,
                            height: (box.height + 0.010) * video.height)
-        let base = max(1, lineHeight * video.height * 0.92 * style.fontScale)
+        let base: CGFloat = max(1, CGFloat(lineHeight) * video.height * 0.92 * CGFloat(style.fontScale))
         let pad = max(3, base * 0.4)
         // Kicsit szélesebb is lehet az angolnál (a magyar általában hosszabb), de a területen belül marad.
         let textWidth = max(10, min(max(cover.width, min(cover.width * 1.25, area.width * video.width)), video.width) - pad * 2)
@@ -159,7 +160,10 @@ struct ChannelBubble: View {
     /// A beszélő neve ("Lucia: ...") mindig ugyanazzal a színnel, ha be van kapcsolva.
     private func styled(_ line: String) -> Text {
         let (speaker, rest) = TextMatch.splitSpeaker(line)
-        guard style.speakerColors, !speaker.isEmpty else { return Text(line) }
+        guard !speaker.isEmpty else { return Text(line) }
+        // A játékban látott szín (pl. Lucia neve kékkel), ha van; különben a kapcsolható saját színek.
+        if let original = channel.speakerColor { return Text(speaker).foregroundColor(hexColor(original)) + Text(rest) }
+        guard style.speakerColors else { return Text(line) }
         let palette: [Color] = [.cyan, .orange, .green, .pink, .mint, .purple, .yellow, .teal]
         let hash = speaker.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xffff }
         return Text(speaker).foregroundColor(palette[hash % palette.count]) + Text(rest)

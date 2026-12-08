@@ -193,12 +193,13 @@ class TvLink(context: Context) {
         send(areas.filter { it.enabled }.map { item(sampleText(it.kind), it, null) }, style)
     }
 
-    fun item(text: String, area: ReadArea, box: NRect?, lineHeight: Double? = null, lineCount: Int = 1): JsonObject = buildJsonObject {
+    fun item(text: String, area: ReadArea, box: NRect?, lineHeight: Double? = null, lineCount: Int = 1, speakerColor: String? = null): JsonObject = buildJsonObject {
         val r = area.region.clamped
         put("text", text); put("kind", area.kind.raw); put("color", area.color)
         put("ax", r.x); put("ay", r.y); put("aw", r.width); put("ah", r.height)
         if (box != null) { put("bx", box.x); put("by", box.y); put("bw", box.w); put("bh", box.h)
             if (lineHeight != null) { put("lh", lineHeight); put("ln", lineCount) } }
+        if (speakerColor != null) put("sc", speakerColor)
     }
 }
 

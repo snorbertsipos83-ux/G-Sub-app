@@ -18,6 +18,8 @@ final class SubtitleState {
         float ax = 0.15f, ay = 0.7f, aw = 0.7f, ah = 0.2f;
         /** Az eredeti angol sorok magassága (0..1) és száma: ehhez igazodik a magyar betűméret. */
         float lh = -1; int ln = 1;
+        /** A beszélő nevének színe a játékban (0 = nincs). */
+        int speakerColor = 0;
     }
 
     float fontScale = 1f;
@@ -56,6 +58,9 @@ final class SubtitleState {
                 try {
                     it.color = 0xff000000 | Integer.parseInt(o.optString("color", "ffffff"), 16);
                 } catch (NumberFormatException ignored) { }
+                if (o.has("sc")) {
+                    try { it.speakerColor = 0xff000000 | Integer.parseInt(o.optString("sc"), 16); } catch (NumberFormatException ignored) { }
+                }
                 if (o.has("bx")) {
                     it.bx = (float) o.optDouble("bx"); it.by = (float) o.optDouble("by");
                     it.bw = (float) o.optDouble("bw"); it.bh = (float) o.optDouble("bh");

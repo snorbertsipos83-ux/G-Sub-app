@@ -34,13 +34,14 @@ class SubtitleChannel(area: ReadArea) {
     var previous by mutableStateOf("")
     var lineHeight by mutableStateOf<Double?>(null)
     var lineCount by mutableStateOf(1)
+    var speakerColor by mutableStateOf<String?>(null)
     var clearJob: Job? = null
     var lastSeen = ""
     var handled by mutableStateOf("")
     var currentEntry: SubEntry? = null
 
     fun reset() {
-        english = ""; hungarian = ""; source = null; translating = false; error = null; box = null; previous = ""; lineHeight = null; lineCount = 1
+        english = ""; hungarian = ""; source = null; translating = false; error = null; box = null; previous = ""; lineHeight = null; lineCount = 1; speakerColor = null
         clearJob?.cancel(); clearJob = null; lastSeen = ""; handled = ""; currentEntry = null
     }
 }
@@ -211,7 +212,7 @@ class StreamController(private val library: GameLibrary, private val tv: TvLink)
 
     fun sendToTV() {
         if (tv.status != TvLink.Status.Connected) return
-        tv.send(channels.filter { it.area.enabled && it.hungarian.isNotEmpty() }.map { tv.item(it.hungarian, it.area, it.box, it.lineHeight, it.lineCount) }, tvStyle)
+        tv.send(channels.filter { it.area.enabled && it.hungarian.isNotEmpty() }.map { tv.item(it.hungarian, it.area, it.box, it.lineHeight, it.lineCount, it.speakerColor) }, tvStyle)
     }
 
     private fun process(reading: SubtitleReader.Reading, ch: SubtitleChannel) {
@@ -223,6 +224,7 @@ class StreamController(private val library: GameLibrary, private val tv: TvLink)
             if (it != ch.box) ch.box = it
             reading.lineHeight?.let { lh -> if (lh != ch.lineHeight) ch.lineHeight = lh }
             if (reading.lineCount != ch.lineCount) ch.lineCount = reading.lineCount
+            if (TextMatch.splitSpeaker(text).first.isNotEmpty() && reading.speakerColor != ch.speakerColor) ch.speakerColor = reading.speakerColor
         }
         if (text == ch.handled) return
 

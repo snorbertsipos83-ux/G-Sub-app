@@ -158,7 +158,7 @@ struct SubtitleStyleView: View {
             let r = area.region.rect
             let h = min(r.height, 0.06)
             channel.box = CGRect(x: r.minX + r.width * 0.2, y: r.maxY - h - 0.01, width: r.width * 0.6, height: h)
-            channel.lineHeight = min(h, 0.036)
+            channel.lineHeight = Double(min(h, 0.036))
             channel.lineCount = 1
             return channel
         }

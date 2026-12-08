@@ -6,6 +6,11 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.text.Layout;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.view.View;
@@ -18,6 +23,18 @@ final class OverlayView extends View {
     private SubtitleState state = new SubtitleState();
     private final TextPaint textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final Paint boxPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    private static final Pattern SPEAKER = Pattern.compile("^([A-Z][A-Za-z0-9 .'\\-]{0,28}):\\s+");
+
+    /** A szöveg, a beszélő nevével a játékban látott színnel (ha van). */
+    private static CharSequence styled(SubtitleState.Item it) {
+        if (it.speakerColor == 0) return it.text;
+        Matcher m = SPEAKER.matcher(it.text);
+        if (!m.find()) return it.text;
+        SpannableString sp = new SpannableString(it.text);
+        sp.setSpan(new ForegroundColorSpan(it.speakerColor), 0, m.end(1) + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return sp;
+    }
 
     OverlayView(Context context) {
         super(context);
@@ -64,7 +81,7 @@ final class OverlayView extends View {
                 float size = base, minimum = base * 0.6f;
                 while (size > minimum) {
                     textPaint.setTextSize(size);
-                    StaticLayout probe = StaticLayout.Builder.obtain(it.text, 0, it.text.length(), textPaint, (int) textW).build();
+                    StaticLayout probe = StaticLayout.Builder.obtain(styled(it), 0, it.text.length(), textPaint, (int) textW).build();
                     if (probe.getLineCount() <= it.ln + 1) break;
                     size *= 0.95f;
                 }
@@ -92,7 +109,7 @@ final class OverlayView extends View {
 
             int textWidth = (int) Math.max(10, maxWidth - padX * 2);
             StaticLayout layout = StaticLayout.Builder
-                    .obtain(it.text, 0, it.text.length(), textPaint, textWidth)
+                    .obtain(styled(it), 0, it.text.length(), textPaint, textWidth)
                     .setAlignment(Layout.Alignment.ALIGN_CENTER)
                     .build();
             float lineMax = 0;

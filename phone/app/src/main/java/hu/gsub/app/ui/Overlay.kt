@@ -138,9 +138,12 @@ private fun ChannelLayer(ch: SubtitleChannel, video: Rect, style: SubtitleStyle,
 
 private val palette = listOf(Color(0xFF64D2FF), Color(0xFFFF9F0A), Color(0xFF30D158), Color(0xFFFF375F), Color(0xFF63E6E2), Color(0xFFBF5AF2), Color(0xFFFFD60A), Color(0xFF40C8E0))
 
-private fun styled(line: String, on: Boolean): AnnotatedString {
+private fun styled(line: String, on: Boolean, original: String? = null): AnnotatedString {
     val (speaker, rest) = TextMatch.splitSpeaker(line)
-    if (!on || speaker.isEmpty()) return AnnotatedString(line)
+    if (speaker.isEmpty()) return AnnotatedString(line)
+    // A játékban látott szín (pl. Lucia neve kékkel), ha van; különben a kapcsolható saját színek.
+    if (original != null) return buildAnnotatedString { withStyle(SpanStyle(color = hexColor(original))) { append(speaker) }; append(rest) }
+    if (!on) return AnnotatedString(line)
     var hash = 0
     for (c in speaker) hash = (hash * 31 + c.code) and 0xffff
     return buildAnnotatedString { withStyle(SpanStyle(color = palette[hash % palette.size])) { append(speaker) }; append(rest) }
@@ -166,11 +169,11 @@ fun Bubble(ch: SubtitleChannel, color: Color, fontPx: Float, style: SubtitleStyl
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         if (style.showPrevious && ch.previous.isNotEmpty() && ch.previous != ch.hungarian) {
-            Text(styled(ch.previous, style.speakerColors), color = textColor.copy(alpha = 0.5f), fontSize = fs * 0.8f, textAlign = TextAlign.Center, maxLines = 2)
+            Text(styled(ch.previous, style.speakerColors, ch.speakerColor), color = textColor.copy(alpha = 0.5f), fontSize = fs * 0.8f, textAlign = TextAlign.Center, maxLines = 2)
         }
         if (ch.hungarian.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(styled(ch.hungarian, style.speakerColors), color = textColor, fontSize = fs, lineHeight = fs * 1.18f,
+                Text(styled(ch.hungarian, style.speakerColors, ch.speakerColor), color = textColor, fontSize = fs, lineHeight = fs * 1.18f,
                     fontWeight = if (style.bold) FontWeight.SemiBold else FontWeight.Normal, textAlign = TextAlign.Center,
                     style = TextStyle(shadow = shadow), modifier = Modifier.weight(1f, fill = false))
                 if (canRetranslate) {
