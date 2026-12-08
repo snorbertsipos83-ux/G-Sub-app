@@ -52,10 +52,10 @@ struct SubtitleStyleView: View {
             }
 
             Section("Betű és háttér") {
-                slider("Betűméret", value: $store.style.fontScale, range: 0.3...4.0,
+                slider("Betűméret", value: $store.style.fontScale, range: 0.0...4.0,
                        text: "\(Int((store.style.fontScale * 100).rounded()))%")
                 Stepper("Finomhangolás: \(Int((store.style.fontScale * 100).rounded()))%",
-                        value: $store.style.fontScale, in: 0.3...4.0, step: 0.05)
+                        value: $store.style.fontScale, in: 0.0...4.0, step: 0.02)
                 slider("Háttér sötétsége", value: $store.style.backgroundOpacity, range: 0...1,
                        text: "\(Int(store.style.backgroundOpacity * 100))%")
                 Picker("Doboz színe", selection: $store.style.box) {

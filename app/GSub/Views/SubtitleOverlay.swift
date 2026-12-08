@@ -67,7 +67,7 @@ private struct ChannelLayer: View {
                 }
                 if !channel.isEmpty || (style.showPrevious && !channel.previous.isEmpty) {
                     let scale = channel.kind == .dialogue || channel.kind == .objective ? 1.0 : 0.8
-                    let fontSize = max(5, video.height * 0.038 * style.fontScale * scale)
+                    let fontSize = max(1, video.height * 0.038 * style.fontScale * scale)
                     let frame = layout()
                     ChannelBubble(channel: channel, color: hexColor(channel.area.color), fontSize: fontSize, style: style,
                                   showEnglish: showEnglish, canRetranslate: canRetranslate, retranslate: retranslate)
@@ -130,7 +130,7 @@ struct ChannelBubble: View {
         VStack(spacing: 3) {
             if style.showPrevious, !channel.previous.isEmpty, channel.previous != channel.hungarian {
                 styled(channel.previous)
-                    .font(.system(size: max(10, fontSize * 0.8)))
+                    .font(.system(size: max(1, fontSize * 0.8)))
                     .foregroundColor(textColor.opacity(0.5))
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
@@ -146,7 +146,7 @@ struct ChannelBubble: View {
                     if canRetranslate {
                         Button(action: retranslate) {
                             Image(systemName: "arrow.triangle.2.circlepath")
-                                .font(.system(size: max(12, fontSize * 0.7), weight: .semibold))
+                                .font(.system(size: max(8, fontSize * 0.7), weight: .semibold))
                         }
                         .tint(.white.opacity(0.75))
                         .disabled(channel.translating)
@@ -156,12 +156,12 @@ struct ChannelBubble: View {
             } else if channel.translating {
                 HStack(spacing: 6) {
                     ProgressView().tint(textColor).scaleEffect(0.8)
-                    Text("Fordítás…").font(.system(size: max(11, fontSize * 0.7))).foregroundColor(textColor.opacity(0.85))
+                    Text("Fordítás…").font(.system(size: max(6, fontSize * 0.7))).foregroundColor(textColor.opacity(0.85))
                 }
             }
             if !channel.english.isEmpty && (showEnglish || (channel.hungarian.isEmpty && !channel.translating)) {
                 Text(channel.english)
-                    .font(.system(size: channel.hungarian.isEmpty ? fontSize : max(10, fontSize * 0.6)))
+                    .font(.system(size: channel.hungarian.isEmpty ? fontSize : max(1, fontSize * 0.6)))
                     .foregroundColor(textColor.opacity(channel.hungarian.isEmpty ? 1 : 0.7))
                     .multilineTextAlignment(.center)
             }
@@ -169,7 +169,7 @@ struct ChannelBubble: View {
                 Text(error).font(.caption2).foregroundStyle(.orange).multilineTextAlignment(.center)
             }
         }
-        .padding(.horizontal, 10).padding(.vertical, 5)
+        .padding(.horizontal, max(3, fontSize * 0.5)).padding(.vertical, max(1, fontSize * 0.25))
         // A doboz minden kiírt szöveg mögött ott van (akkor is, ha még csak az angol látszik).
         .background(boxColor.opacity(style.backgroundOpacity), in: RoundedRectangle(cornerRadius: 6))
         .animation(.easeOut(duration: 0.12), value: channel.hungarian)
