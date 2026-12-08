@@ -138,3 +138,24 @@ enum RegionDetector {
         return ScreenRegion(x: union.midX - width / 2, y: top, width: width, height: bottom - top).clamped
     }
 }
+
+/// A két sáv együtt (játékonként eltárolva).
+struct RegionSet: Codable, Equatable {
+    var dialogue: ScreenRegion
+    var objective: ScreenRegion
+    var autoTrack: Bool
+}
+
+/// Ismert játékok bevált sávjai.
+enum RegionPresets {
+    static func preset(for gameName: String) -> RegionSet? {
+        let name = gameName.lowercased().replacingOccurrences(of: " ", with: "")
+        // GTA VI: a párbeszéd a kép alsó negyedében középen, alatta egysoros feladat legalul.
+        if name.contains("gtavi") || name.contains("gta6") || name.contains("grandtheftautovi") || name.contains("grandtheftauto6") {
+            return RegionSet(dialogue: ScreenRegion(x: 0.152, y: 0.706, width: 0.698, height: 0.236),
+                             objective: ScreenRegion(x: 0.20, y: 0.942, width: 0.60, height: 0.055),
+                             autoTrack: false)
+        }
+        return nil
+    }
+}

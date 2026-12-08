@@ -16,6 +16,9 @@ final class SubtitleChannel: ObservableObject {
     @Published var error: String?
     /// Hol van az eredeti angol szöveg a képen (ide kerül a magyar).
     @Published var box: CGRect?
+    /// Az előző magyar sor (halványan kiírható).
+    @Published var previous = ""
+    var clearTask: Task<Void, Never>?
 
     var lastSeen = ""
     var handled = ""
@@ -24,7 +27,8 @@ final class SubtitleChannel: ObservableObject {
     init(kind: Kind) { self.kind = kind }
 
     func reset() {
-        english = ""; hungarian = ""; source = nil; translating = false; error = nil; box = nil
+        english = ""; hungarian = ""; source = nil; translating = false; error = nil; box = nil; previous = ""
+        clearTask?.cancel(); clearTask = nil
         lastSeen = ""; handled = ""; currentEntry = nil
     }
 
@@ -47,6 +51,8 @@ final class StreamController: ObservableObject {
     var dialogueRegion = ScreenRegion.dialogueDefault
     var objectiveRegion = ScreenRegion.objectiveDefault
     var objectiveEnabled = true
+    /// Mennyivel maradjon tovább kint a felirat, miután az eredeti eltűnt (másodperc).
+    var holdSeconds = 0
     /// A sávok automatikus követése (a felirat helyének figyelése).
     var autoTrack = true
     /// Jelzi a felületnek, ha az automatikus követés új sávokat talált.
@@ -192,14 +198,31 @@ final class StreamController: ObservableObject {
         channel.currentEntry = nil
         channel.error = nil
         if text.isEmpty {
-            channel.hungarian = ""
-            channel.source = nil
+            // A fordítás még egy kicsit kint marad, hogy legyen idő elolvasni.
+            let delay = max(0, 0.6 + Double(holdSeconds))
+            channel.clearTask?.cancel()
+            channel.clearTask = Task { [weak channel] in
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                guard !Task.isCancelled, let channel, channel.handled.isEmpty else { return }
+                if !channel.hungarian.isEmpty { channel.previous = channel.hungarian }
+                channel.hungarian = ""
+                channel.source = nil
+            }
             return
         }
-        if let entry = index?.lookup(text) {
+        channel.clearTask?.cancel()
+        if var entry = index?.lookup(text) {
+            // Megjelöljük, hogy játék közben előkerült: az MI-javítás ezekkel kezdhet.
+            if entry.seen != true {
+                entry.seen = true
+                index?.update(entry)
+                unsaved += 1
+                if unsaved >= 15 { saveKnowledge() }
+            }
             show(entry, for: text, in: channel)
             if channel.kind == .dialogue { remember(en: text, hu: entry.hu) }
         } else {
+            if !channel.hungarian.isEmpty { channel.previous = channel.hungarian }
             channel.hungarian = ""
             channel.source = nil
             translate(text, in: channel, force: false)
@@ -210,7 +233,9 @@ final class StreamController: ObservableObject {
         channel.currentEntry = entry
         let speaker = TextMatch.splitSpeaker(text).speaker
         let hu = entry.hu
-        channel.hungarian = (!speaker.isEmpty && !hu.hasPrefix(speaker)) ? speaker + hu : hu
+        let line = (!speaker.isEmpty && !hu.hasPrefix(speaker)) ? speaker + hu : hu
+        if !channel.hungarian.isEmpty, channel.hungarian != line { channel.previous = channel.hungarian }
+        channel.hungarian = line
         channel.source = entry.source
     }
 
@@ -244,7 +269,7 @@ final class StreamController: ObservableObject {
             entry.source = .revised
             index?.update(entry)
         } else {
-            entry = SubEntry(en: TextMatch.splitSpeaker(text).line, hu: TextMatch.splitSpeaker(hu).line, source: .ai)
+            entry = SubEntry(en: TextMatch.splitSpeaker(text).line, hu: TextMatch.splitSpeaker(hu).line, source: .ai, seen: true)
             if index == nil { index = SubtitleIndex(entries: []) }
             index?.append(entry)
         }
@@ -298,7 +323,8 @@ final class StreamController: ObservableObject {
 
     private func saveKnowledge() {
         guard unsaved > 0, let library, let game, let index else { return }
-        library.save(index.entries, for: game.id)
+        let entries = index.entries
         unsaved = 0
+        Task { await library.save(entries, for: game.id) }
     }
 }

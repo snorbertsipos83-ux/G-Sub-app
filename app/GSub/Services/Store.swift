@@ -39,6 +39,41 @@ struct SubtitleStyle: Codable, Equatable {
     var bold = true
     var dialogueColor = "ffffff"
     var objectiveColor = "ffd60a"
+    /// Saját helyen: vízszintes közép (0 = bal szél, 1 = jobb szél).
+    var horizontalPosition = 0.5
+    enum Box: String, Codable, CaseIterable, Identifiable {
+        case black, gray, white
+        var id: String { rawValue }
+        var title: String { ["black": "Fekete", "gray": "Szürke", "white": "Fehér"][rawValue]! }
+    }
+    var box: Box = .black
+    /// Mennyivel tovább (vagy rövidebben) maradjon kint a felirat, másodpercben.
+    var holdSeconds = 0
+    /// Gyors párbeszédnél az előző sor halványan fent marad.
+    var showPrevious = false
+    /// A beszélő neve mindig ugyanolyan színnel.
+    var speakerColors = false
+
+    init() {}
+
+    // Régebbi mentésből hiányzó mezők esetén az alapérték marad.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = SubtitleStyle()
+        placement = (try? c.decode(Placement.self, forKey: .placement)) ?? d.placement
+        fontScale = (try? c.decode(Double.self, forKey: .fontScale)) ?? d.fontScale
+        verticalPosition = (try? c.decode(Double.self, forKey: .verticalPosition)) ?? d.verticalPosition
+        width = (try? c.decode(Double.self, forKey: .width)) ?? d.width
+        backgroundOpacity = (try? c.decode(Double.self, forKey: .backgroundOpacity)) ?? d.backgroundOpacity
+        bold = (try? c.decode(Bool.self, forKey: .bold)) ?? d.bold
+        dialogueColor = (try? c.decode(String.self, forKey: .dialogueColor)) ?? d.dialogueColor
+        objectiveColor = (try? c.decode(String.self, forKey: .objectiveColor)) ?? d.objectiveColor
+        horizontalPosition = (try? c.decode(Double.self, forKey: .horizontalPosition)) ?? d.horizontalPosition
+        box = (try? c.decode(Box.self, forKey: .box)) ?? d.box
+        holdSeconds = (try? c.decode(Int.self, forKey: .holdSeconds)) ?? d.holdSeconds
+        showPrevious = (try? c.decode(Bool.self, forKey: .showPrevious)) ?? d.showPrevious
+        speakerColors = (try? c.decode(Bool.self, forKey: .speakerColors)) ?? d.speakerColors
+    }
 }
 
 /// Az app adatai: PSN-azonosító, konzolok, beállítások.
@@ -47,16 +82,26 @@ final class AppStore: ObservableObject {
     @Published var accountId: Data? { didSet { save() } }
     @Published var consoles: [SavedConsole] = [] { didSet { save() } }
     @Published var fullHD = true { didSet { save() } }
-    @Published var selectedGameId: UUID? { didSet { save() } }
+    @Published var selectedGameId: UUID? {
+        didSet {
+            guard oldValue != selectedGameId else { return }
+            // Játékváltáskor a sávok is váltanak: minden játék a saját beállítását kapja vissza.
+            if let old = oldValue { gameRegions[old.uuidString] = currentRegions }
+            if let new = selectedGameId, let saved = gameRegions[new.uuidString] { apply(saved) }
+            save()
+        }
+    }
+    /// Játékonként elmentett sávok.
+    @Published var gameRegions: [String: RegionSet] = [:] { didSet { save() } }
     @Published var aiEnabled = true { didSet { save() } }
     @Published var aiProvider: AIProvider = .claude { didSet { save() } }
     @Published var claudeModel = AIProvider.claude.defaultModel { didSet { save() } }
     @Published var openAIModel = AIProvider.openai.defaultModel { didSet { save() } }
     @Published var showEnglish = false { didSet { save() } }
-    @Published var dialogueRegion = ScreenRegion.dialogueDefault { didSet { save() } }
-    @Published var objectiveRegion = ScreenRegion.objectiveDefault { didSet { save() } }
+    @Published var dialogueRegion = ScreenRegion.dialogueDefault { didSet { rememberRegions() } }
+    @Published var objectiveRegion = ScreenRegion.objectiveDefault { didSet { rememberRegions() } }
     @Published var objectiveEnabled = true { didSet { save() } }
-    @Published var autoTrack = true { didSet { save() } }
+    @Published var autoTrack = true { didSet { rememberRegions() } }
     @Published var style = SubtitleStyle() { didSet { save() } }
 
     private let defaults = UserDefaults.standard
@@ -79,9 +124,46 @@ final class AppStore: ObservableObject {
            let r = try? JSONDecoder().decode(ScreenRegion.self, from: data) { objectiveRegion = r }
         if defaults.object(forKey: "objectiveEnabled") != nil { objectiveEnabled = defaults.bool(forKey: "objectiveEnabled") }
         if defaults.object(forKey: "autoTrack") != nil { autoTrack = defaults.bool(forKey: "autoTrack") }
+        if let data = defaults.data(forKey: "gameRegions"),
+           let value = try? JSONDecoder().decode([String: RegionSet].self, from: data) { gameRegions = value }
         if let data = defaults.data(forKey: "subtitleStyle"),
            let value = try? JSONDecoder().decode(SubtitleStyle.self, from: data) { style = value }
         loading = false
+    }
+
+    var currentRegions: RegionSet {
+        RegionSet(dialogue: dialogueRegion, objective: objectiveRegion, autoTrack: autoTrack)
+    }
+
+    private var applying = false
+
+    private func apply(_ set: RegionSet) {
+        applying = true
+        dialogueRegion = set.dialogue
+        objectiveRegion = set.objective
+        autoTrack = set.autoTrack
+        applying = false
+    }
+
+    private func rememberRegions() {
+        if !applying, !loading, let id = selectedGameId { gameRegions[id.uuidString] = currentRegions }
+        save()
+    }
+
+    /// Ha a játéknak még nincs saját beállítása, ismert játéknál a bevált sávokat kapja.
+    func applyPresetIfNeeded(for game: GameInfo) {
+        guard gameRegions[game.id.uuidString] == nil else { return }
+        if let preset = RegionPresets.preset(for: game.name) {
+            if selectedGameId == game.id { apply(preset) }
+            gameRegions[game.id.uuidString] = preset
+        }
+    }
+
+    /// A sávok visszaállítása: ismert játéknál a bevált, egyébként az általános alapértékekre.
+    func resetRegions(gameName: String?) {
+        apply(gameName.flatMap(RegionPresets.preset(for:))
+              ?? RegionSet(dialogue: .dialogueDefault, objective: .objectiveDefault, autoTrack: true))
+        rememberRegions()
     }
 
     /// Az aktuális MI-beállítás (a kulcs a kulcskarikából jön).
@@ -117,5 +199,6 @@ final class AppStore: ObservableObject {
         defaults.set(objectiveEnabled, forKey: "objectiveEnabled")
         defaults.set(autoTrack, forKey: "autoTrack")
         defaults.set(try? JSONEncoder().encode(style), forKey: "subtitleStyle")
+        defaults.set(try? JSONEncoder().encode(gameRegions), forKey: "gameRegions")
     }
 }

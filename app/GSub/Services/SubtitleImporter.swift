@@ -34,13 +34,31 @@ enum SubtitleImporter {
             if hungarianScore(a.map(\.value)) > hungarianScore(b.map(\.value)) { swap(&a, &b) }
             pairs = pair(english: a, hungarian: b)
         }
-        let cleaned = pairs.compactMap { p -> LinePair? in
-            let en = tidy(p.en), hu = tidy(p.hu)
-            guard en.range(of: "[A-Za-z]{2,}", options: .regularExpression) != nil, !hu.isEmpty, en != hu else { return nil }
-            return LinePair(en: en, hu: hu)
+        var cleaned: [LinePair] = []
+        cleaned.reserveCapacity(pairs.count)
+        func add(_ en: String, _ hu: String) {
+            let e = tidy(en), h = tidy(hu)
+            guard !h.isEmpty, e != h, e.contains(where: \.isLetter) else { return }
+            cleaned.append(LinePair(en: e, hu: h))
+        }
+        for p in pairs {
+            add(p.en, p.hu)
+            // A Rockstar-féle "~sl:...~" jel több, egymás után kiírt feliratra bontja a sort:
+            // a darabokat külön is eltároljuk, mert a képernyőn külön jelennek meg.
+            if p.en.contains("~sl") {
+                let e = segments(p.en), h = segments(p.hu)
+                if e.count > 1, e.count == h.count { for (a, b) in zip(e, h) { add(a, b) } }
+            }
         }
         guard !cleaned.isEmpty else { throw Failure.noPairs }
         return cleaned
+    }
+
+    /// A "~sl:0:2.41~" szakaszjelek mentén feldarabolt szöveg.
+    private static func segments(_ text: String) -> [String] {
+        text.replacingOccurrences(of: "~sl:[0-9.:]*~", with: "\u{1}", options: .regularExpression)
+            .split(separator: "\u{1}").map(String.init)
+            .filter { $0.trimmingCharacters(in: .whitespaces).count > 1 }
     }
 
     // MARK: - Egy fájl
@@ -111,7 +129,7 @@ enum SubtitleImporter {
         if ext == "json", let object = try? JSONSerialization.jsonObject(with: Data(text.utf8)), let dict = object as? [String: Any] {
             return dict.compactMap { key, value in (value as? String).map { (key, $0) } }
         }
-        let lines = text.components(separatedBy: .newlines)
+        let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
         var result: [(String, String)] = []
         let keyValue = lines.prefix(50).filter { $0.range(of: "^\\s*[^=\\s][^=]{0,80}=", options: .regularExpression) != nil }.count
         if keyValue >= 5 {
@@ -123,9 +141,10 @@ enum SubtitleImporter {
             }
             return result
         }
-        let rows = table(text)
-        if rows.count >= 5, rows.prefix(20).allSatisfy({ $0.count >= 2 && looksLikeId($0[0]) }) {
-            return rows.compactMap { $0.count >= 2 ? ($0[0], $0[1]) : nil }
+        // Táblázat csak akkor, ha az eleje annak tűnik (nagy fájlnál ne elemezzük feleslegesen az egészet).
+        let head = table(lines.prefix(40).joined(separator: "\n"))
+        if head.count >= 5, head.prefix(20).allSatisfy({ $0.count >= 2 && looksLikeId($0[0]) }) {
+            return table(text).compactMap { $0.count >= 2 ? ($0[0], $0[1]) : nil }
         }
         // Sima szöveg: soronként, sorrend szerint.
         return lines.enumerated().compactMap { index, line in
@@ -217,10 +236,17 @@ enum SubtitleImporter {
         return v.replacingOccurrences(of: "\\n", with: " ").replacingOccurrences(of: "\\\"", with: "\"")
     }
 
+    /// Játékbeli jelölések eltávolítása: "~n~" sortörés, "~b~" színkód, "~BLIP_EMOJI_X~", HTML-címkék.
     private static func tidy(_ value: String) -> String {
-        value.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
-            .replacingOccurrences(of: "~[a-zA-Z0-9_]{1,3}~", with: "", options: .regularExpression)
-            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        var v = value
+        if v.contains("~") {
+            v = v.replacingOccurrences(of: "~n~", with: " ")
+                .replacingOccurrences(of: "~[^~\\s]{1,40}~", with: "", options: .regularExpression)
+        }
+        if v.contains("<") { v = v.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression) }
+        if v.contains("  ") || v.contains("\t") || v.contains("\n") {
+            v = v.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+        }
+        return v.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

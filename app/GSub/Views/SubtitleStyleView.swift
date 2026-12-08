@@ -22,6 +22,8 @@ struct SubtitleStyleView: View {
                            text: "\(Int(store.style.verticalPosition * 100))%")
                     slider("Szélesség", value: $store.style.width, range: 0.3...1.0,
                            text: "\(Int(store.style.width * 100))%")
+                    slider("Vízszintes helyzet", value: $store.style.horizontalPosition, range: 0.15...0.85,
+                           text: abs(store.style.horizontalPosition - 0.5) < 0.02 ? "Középen" : "\(Int(store.style.horizontalPosition * 100))%")
                 } else {
                     Text("A magyar felirat pontosan ott jelenik meg, ahol a játék az angolt kiírta, és el is takarja azt.")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -35,10 +37,27 @@ struct SubtitleStyleView: View {
                        text: "\(Int(store.style.fontScale * 100))%")
                 slider("Háttér sötétsége", value: $store.style.backgroundOpacity, range: 0...1,
                        text: "\(Int(store.style.backgroundOpacity * 100))%")
+                Picker("Doboz színe", selection: $store.style.box) {
+                    ForEach(SubtitleStyle.Box.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
                 Toggle("Félkövér", isOn: $store.style.bold)
                 ColorPicker("Felirat színe", selection: color(\.dialogueColor), supportsOpacity: false)
                 ColorPicker("Feladat színe", selection: color(\.objectiveColor), supportsOpacity: false)
                 Toggle("Angol szöveg is látszódjon", isOn: $store.showEnglish)
+            }
+
+            Section("Időzítés és párbeszéd") {
+                Stepper(value: $store.style.holdSeconds, in: -1...5) {
+                    HStack {
+                        Text("Felirat kint maradása")
+                        Spacer()
+                        Text(store.style.holdSeconds == 0 ? "alap" : String(format: "%+d mp", store.style.holdSeconds))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Toggle("Előző sor halványan fent marad", isOn: $store.style.showPrevious)
+                Toggle("Beszélő neve saját színnel", isOn: $store.style.speakerColors)
             }
 
             Section {

@@ -51,6 +51,7 @@ struct GamesView: View {
                 if !name.isEmpty {
                     let game = library.addGame(named: name)
                     if store.selectedGameId == nil { store.selectedGameId = game.id }
+                    store.applyPresetIfNeeded(for: game)
                 }
                 newName = ""
             }
@@ -72,6 +73,10 @@ struct GameDetailView: View {
     @State private var progress: (done: Int, total: Int) = (0, 0)
     @State private var confirmRevise = false
     @State private var confirmRestore = false
+    @State private var working: String?
+    @State private var seenOnly = true
+    @State private var stats = (total: 0, unchecked: 0, seenUnchecked: 0)
+    @State private var results: [SubEntry] = []
 
     private var game: GameInfo? { library.games.first { $0.id == gameId } }
 
@@ -82,20 +87,27 @@ struct GameDetailView: View {
                     if store.selectedGameId == game.id {
                         Label("Ezt használja játék közben", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                     } else {
-                        Button("Ezt a játékot használja") { store.selectedGameId = game.id }
+                        Button("Ezt a játékot használja") {
+                            store.selectedGameId = game.id
+                            store.applyPresetIfNeeded(for: game)
+                        }
                     }
                     LabeledContent("Feliratok", value: "\(game.entryCount)")
                     LabeledContent("MI-vel javítva", value: "\(game.revisedCount)")
                 }
 
                 Section {
-                    Button {
-                        importing = true
-                    } label: {
-                        Label("Feliratfájl betöltése", systemImage: "square.and.arrow.down")
+                    if let working {
+                        HStack { ProgressView(); Text(working).font(.callout) }
+                    } else {
+                        Button {
+                            importing = true
+                        } label: {
+                            Label("Feliratfájl betöltése", systemImage: "square.and.arrow.down")
+                        }
                     }
                 } footer: {
-                    Text("Egy fájlt válassz, amiben az angol és a magyar szöveg is benne van (CSV, TSV, JSON, PO), vagy egyszerre két fájlt: egy angolt és egy magyart. Az app az ékezetekből ismeri fel, melyik a magyar.")
+                    Text("Egy fájlt válassz, amiben az angol és a magyar szöveg is benne van (CSV, TSV, JSON, PO), vagy egyszerre két fájlt: egy angolt és egy magyart (például ORIGINAL.txt és TRANSLATED.txt, soronként egymásnak megfelelve). Nagy fájlnál a betöltés fél-egy percig is eltarthat.")
                 }
 
                 Section {
@@ -106,12 +118,16 @@ struct GameDetailView: View {
                         }
                         Button("Javítás leállítása", role: .destructive) { revising?.cancel() }
                     } else {
+                        Picker("Mit javítson", selection: $seenOnly) {
+                            Text("Játékban előkerült (\(stats.seenUnchecked))").tag(true)
+                            Text("Összes (\(stats.unchecked))").tag(false)
+                        }
                         Button {
                             confirmRevise = true
                         } label: {
                             Label("Feliratok javítása MI-vel", systemImage: "wand.and.stars")
                         }
-                        .disabled(game.entryCount == 0)
+                        .disabled((seenOnly ? stats.seenUnchecked : stats.unchecked) == 0 || working != nil)
                         Button(role: .destructive) {
                             confirmRestore = true
                         } label: {
@@ -120,13 +136,15 @@ struct GameDetailView: View {
                         .disabled(game.revisedCount == 0)
                     }
                 } footer: {
-                    Text("Az MI átnézi a meglévő fordításokat: kijavítja a félrefordításokat, és természetesebbé teszi a mondatokat. A már átnézett sorokat kihagyja, így bármikor leállíthatod és folytathatod. Az eredeti fordítás megmarad.")
+                    Text("Az MI átnézi a meglévő fordításokat: kijavítja a félrefordításokat, és természetesebbé teszi a mondatokat. A már átnézett sorokat kihagyja, így bármikor leállíthatod és folytathatod. Az eredeti fordítás megmarad. Nagy fájlnál érdemes csak a játékban már előkerült sorokat javíttatni, az olcsó és gyors; az összes sor javítása sok pénzbe kerülhet.")
                 }
 
                 Section("Keresés a feliratok között") {
-                    TextField("Angol vagy magyar szöveg", text: $search)
+                    TextField("Angol vagy magyar szöveg, majd Enter", text: $search)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    ForEach(filtered.prefix(60)) { entry in
+                        .submitLabel(.search)
+                        .onSubmit(runSearch)
+                    ForEach(results) { entry in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(entry.en).font(.caption).foregroundStyle(.secondary)
                             Text(entry.hu)
@@ -139,7 +157,7 @@ struct GameDetailView: View {
             }
         }
         .navigationTitle(game?.name ?? "Játék")
-        .onAppear(perform: reload)
+        .task { await reload() }
         .onDisappear { revising?.cancel() }
         .fileImporter(isPresented: $importing,
                       allowedContentTypes: [.data, .text, .json, .commaSeparatedText, .tabSeparatedText, .plainText],
@@ -153,13 +171,17 @@ struct GameDetailView: View {
             Button("Javítás indítása") { startRevision() }
             Button("Mégse", role: .cancel) {}
         } message: {
-            Text("\(uncheckedCount) sort küld el részletekben a(z) \(store.aiProvider.title) fordítónak. Ez a kulcsodhoz tartozó keretből fizetődik, nagy fájlnál ez több dollár is lehet.")
+            Text("\(seenOnly ? stats.seenUnchecked : stats.unchecked) sort küld el részletekben a(z) \(store.aiProvider.title) fordítónak. Ez a kulcsodhoz tartozó keretből fizetődik\((seenOnly ? stats.seenUnchecked : stats.unchecked) > 20000 ? ", és ennyi sornál ez nagyon sok pénz lehet" : "").")
         }
         .confirmationDialog("Visszaállítod az eredeti fordításokat?", isPresented: $confirmRestore, titleVisibility: .visible) {
             Button("Visszaállítás", role: .destructive) {
-                let count = library.restoreOriginals(for: gameId)
-                notice = "\(count) sor visszaállítva."
-                reload()
+                Task {
+                    working = "Visszaállítás…"
+                    let count = await library.restoreOriginals(for: gameId)
+                    working = nil
+                    notice = "\(count) sor visszaállítva."
+                    await reload()
+                }
             }
             Button("Mégse", role: .cancel) {}
         }
@@ -168,25 +190,52 @@ struct GameDetailView: View {
         } message: { Text(notice ?? "") }
     }
 
-    private var filtered: [SubEntry] {
-        let query = search.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return Array(preview.prefix(60)) }
-        return preview.filter { $0.en.localizedCaseInsensitiveContains(query) || $0.hu.localizedCaseInsensitiveContains(query) }
+    private func reload() async {
+        let all = await library.entries(for: gameId)
+        let counts = await Task.detached { () -> (Int, Int, Int) in
+            var unchecked = 0, seen = 0
+            for e in all where e.checked != true {
+                unchecked += 1
+                if e.seen == true { seen += 1 }
+            }
+            return (all.count, unchecked, seen)
+        }.value
+        stats = (counts.0, counts.1, counts.2)
+        preview = all
+        if search.isEmpty { results = Array(all.prefix(40)) } else { runSearch() }
     }
 
-    private var uncheckedCount: Int { preview.filter { $0.checked != true }.count }
-
-    private func reload() { preview = library.entries(for: gameId) }
+    private func runSearch() {
+        let query = search.trimmingCharacters(in: .whitespaces)
+        let all = preview
+        Task {
+            results = await Task.detached { () -> [SubEntry] in
+                guard !query.isEmpty else { return Array(all.prefix(40)) }
+                var found: [SubEntry] = []
+                for e in all where e.en.localizedCaseInsensitiveContains(query) || e.hu.localizedCaseInsensitiveContains(query) {
+                    found.append(e)
+                    if found.count >= 60 { break }
+                }
+                return found
+            }.value
+        }
+    }
 
     private func load(_ urls: [URL]) {
-        do {
-            let pairs = try SubtitleImporter.load(urls)
-            let result = library.importPairs(pairs, into: gameId)
-            notice = "Betöltve: \(pairs.count) sorpár. Új: \(result.added), frissítve: \(result.updated)."
-            if store.selectedGameId == nil { store.selectedGameId = gameId }
-            reload()
-        } catch {
-            notice = error.localizedDescription
+        working = "Fájl beolvasása…"
+        Task {
+            do {
+                let pairs = try await Task.detached(priority: .userInitiated) { try SubtitleImporter.load(urls) }.value
+                working = "\(pairs.count) sorpár mentése a tudásbázisba…"
+                let result = await library.importPairs(pairs, into: gameId)
+                working = nil
+                notice = "Betöltve: \(pairs.count) sorpár. Új: \(result.added), frissítve: \(result.updated)."
+                if store.selectedGameId == nil { store.selectedGameId = gameId }
+                await reload()
+            } catch {
+                working = nil
+                notice = error.localizedDescription
+            }
         }
     }
 
@@ -197,10 +246,11 @@ struct GameDetailView: View {
             return
         }
         let name = game?.name ?? "játék"
-        var entries = library.entries(for: gameId)
-        let todo = entries.indices.filter { entries[$0].checked != true }
-        progress = (0, todo.count)
+        let onlySeen = seenOnly
         revising = Task {
+            var entries = await library.entries(for: gameId)
+            let todo = entries.indices.filter { entries[$0].checked != true && (!onlySeen || entries[$0].seen == true) }
+            progress = (0, todo.count)
             var failures = 0
             for chunk in stride(from: 0, to: todo.count, by: 40).map({ Array(todo[$0..<min($0 + 40, todo.count)]) }) {
                 if Task.isCancelled { break }
@@ -216,7 +266,7 @@ struct GameDetailView: View {
                         }
                         entries[index].checked = true
                     }
-                    library.save(entries, for: gameId)
+                    await library.save(entries, for: gameId)
                     progress.done += chunk.count
                     failures = 0
                 } catch {
@@ -229,7 +279,7 @@ struct GameDetailView: View {
             }
             if !Task.isCancelled, notice == nil { notice = "A javítás kész: \(progress.done) sor átnézve." }
             revising = nil
-            reload()
+            await reload()
         }
     }
 }

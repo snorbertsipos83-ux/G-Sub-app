@@ -54,6 +54,10 @@ struct StreamView: View {
                              objectiveEnabled: $store.objectiveEnabled, autoTrack: $store.autoTrack,
                              dialogueText: controller.dialogue, objectiveText: controller.objective,
                              detect: { await controller.detectRegionsNow() },
+                             reset: {
+                                 let name = library.games.first { $0.id == store.selectedGameId }?.name
+                                 store.resetRegions(gameName: name)
+                             },
                              done: { editingRegions = false })
                     .ignoresSafeArea()
             }
@@ -78,6 +82,7 @@ struct StreamView: View {
         .onChange(of: store.objectiveRegion) { controller.objectiveRegion = $0 }
         .onChange(of: store.objectiveEnabled) { controller.objectiveEnabled = $0 }
         .onChange(of: store.autoTrack) { controller.autoTrack = $0 }
+        .onChange(of: store.style.holdSeconds) { controller.holdSeconds = $0 }
         .onChange(of: editingRegions) { editing in
             // Beállítás közben ne mozgassa a sávot az automatikus követés.
             controller.autoTrack = !editing && store.autoTrack
@@ -117,6 +122,7 @@ struct StreamView: View {
         controller.objectiveRegion = store.objectiveRegion
         controller.objectiveEnabled = store.objectiveEnabled
         controller.autoTrack = store.autoTrack
+        controller.holdSeconds = store.style.holdSeconds
         controller.onRegionsChanged = { dialogue, _ in
             if let dialogue { store.dialogueRegion = dialogue }
         }

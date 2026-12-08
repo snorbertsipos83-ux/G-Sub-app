@@ -11,6 +11,8 @@ struct SubEntry: Codable, Identifiable, Equatable {
     var source: Source
     /// Az MI már átnézte (akkor is, ha nem változtatott rajta).
     var checked: Bool?
+    /// Játék közben már előkerült (ezeket érdemes elsőként javíttatni).
+    var seen: Bool?
 }
 
 /// Egy játék a tudásbázisban.
@@ -157,8 +159,6 @@ final class GameLibrary: ObservableObject {
         saveIndex()
     }
 
-    func entries(for id: UUID) -> [SubEntry] { loadEntries(id) }
-
     /// Háttérszálról is hívható beolvasás (nagy fájloknál ne akassza meg a felületet).
     nonisolated func loadEntries(_ id: UUID) -> [SubEntry] {
         let url = folder.appendingPathComponent("\(id.uuidString).json")
@@ -166,46 +166,68 @@ final class GameLibrary: ObservableObject {
         return (try? JSONDecoder().decode([SubEntry].self, from: data)) ?? []
     }
 
-    func save(_ entries: [SubEntry], for id: UUID) {
-        if let data = try? JSONEncoder().encode(entries) {
-            try? data.write(to: entriesURL(id), options: .atomic)
-        }
-        if let index = games.firstIndex(where: { $0.id == id }) {
-            games[index].entryCount = entries.count
-            games[index].revisedCount = entries.filter { $0.source == .revised }.count
-            saveIndex()
-        }
+    nonisolated func writeEntries(_ entries: [SubEntry], for id: UUID) {
+        let url = folder.appendingPathComponent("\(id.uuidString).json")
+        if let data = try? JSONEncoder().encode(entries) { try? data.write(to: url, options: .atomic) }
+    }
+
+    func entries(for id: UUID) async -> [SubEntry] {
+        await Task.detached(priority: .userInitiated) { self.loadEntries(id) }.value
+    }
+
+    /// Mentés háttérszálon, utána a számlálók frissítése.
+    func save(_ entries: [SubEntry], for id: UUID) async {
+        let revised = await Task.detached(priority: .utility) { () -> Int in
+            self.writeEntries(entries, for: id)
+            return entries.reduce(0) { $0 + ($1.source == .revised ? 1 : 0) }
+        }.value
+        updateCounts(id, count: entries.count, revised: revised)
+    }
+
+    private func updateCounts(_ id: UUID, count: Int, revised: Int) {
+        guard let index = games.firstIndex(where: { $0.id == id }) else { return }
+        games[index].entryCount = count
+        games[index].revisedCount = revised
+        saveIndex()
     }
 
     /// Beolvasott sorpárok hozzáadása; a már meglévő angol sorok fordítását felülírja.
-    func importPairs(_ pairs: [LinePair], into id: UUID) -> (added: Int, updated: Int) {
-        var list = entries(for: id)
-        var byKey: [String: Int] = [:]
-        for (index, entry) in list.enumerated() { byKey[TextMatch.normalize(entry.en)] = index }
-        var added = 0, updated = 0
-        for pair in pairs {
-            let key = TextMatch.normalize(pair.en)
-            guard !key.isEmpty, !pair.hu.isEmpty else { continue }
-            if let index = byKey[key] {
-                if list[index].hu != pair.hu {
-                    list[index].hu = pair.hu
-                    list[index].originalHu = nil
-                    list[index].source = .file
-                    updated += 1
+    func importPairs(_ pairs: [LinePair], into id: UUID) async -> (added: Int, updated: Int) {
+        let result = await Task.detached(priority: .userInitiated) { () -> ([SubEntry], Int, Int) in
+            var list = self.loadEntries(id)
+            var byKey: [String: Int] = [:]
+            byKey.reserveCapacity(list.count + pairs.count)
+            for (index, entry) in list.enumerated() { byKey[TextMatch.normalize(entry.en)] = index }
+            var added = 0, updated = 0
+            var touched = Set<String>()
+            for pair in pairs {
+                let key = TextMatch.normalize(pair.en)
+                // Egy fájlon belül ugyanaz az angol sor többször is előfordulhat: az elsőt tartjuk meg.
+                guard !key.isEmpty, !pair.hu.isEmpty, touched.insert(key).inserted else { continue }
+                if let index = byKey[key] {
+                    if list[index].hu != pair.hu {
+                        list[index].hu = pair.hu
+                        list[index].originalHu = nil
+                        list[index].source = .file
+                        list[index].checked = nil
+                        updated += 1
+                    }
+                } else {
+                    list.append(SubEntry(en: pair.en, hu: pair.hu, source: .file))
+                    byKey[key] = list.count - 1
+                    added += 1
                 }
-            } else {
-                list.append(SubEntry(en: pair.en, hu: pair.hu, source: .file))
-                byKey[key] = list.count - 1
-                added += 1
             }
-        }
-        save(list, for: id)
-        return (added, updated)
+            self.writeEntries(list, for: id)
+            return (list, added, updated)
+        }.value
+        updateCounts(id, count: result.0.count, revised: result.0.reduce(0) { $0 + ($1.source == .revised ? 1 : 0) })
+        return (result.1, result.2)
     }
 
     /// Az MI-javítások visszavonása: az eredeti fordítások visszaállítása.
-    func restoreOriginals(for id: UUID) -> Int {
-        var list = entries(for: id)
+    func restoreOriginals(for id: UUID) async -> Int {
+        var list = await entries(for: id)
         var count = 0
         for index in list.indices {
             if let original = list[index].originalHu {
@@ -216,7 +238,7 @@ final class GameLibrary: ObservableObject {
                 count += 1
             }
         }
-        save(list, for: id)
+        await save(list, for: id)
         return count
     }
 

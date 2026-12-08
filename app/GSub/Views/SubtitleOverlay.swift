@@ -75,7 +75,9 @@ struct SubtitleOverlay: View {
         if custom {
             let width = video.width * style.width
             let bottom = video.minY + video.height * style.verticalPosition + video.height * 0.04
-            return CGRect(x: video.midX - width / 2, y: 0, width: width, height: bottom)
+            let center = video.minX + video.width * style.horizontalPosition
+            let left = min(max(center - width / 2, video.minX), video.maxX - width)
+            return CGRect(x: left, y: 0, width: width, height: bottom)
         }
         let fallback: CGRect = {
             let r = channel.kind == .objective ? objectiveRegion.clamped : ScreenRegion.dialogueDefault
@@ -102,14 +104,39 @@ struct ChannelBubble: View {
     let canRetranslate: Bool
     let retranslate: () -> Void
 
+    private var textColor: Color { style.box == .white && style.backgroundOpacity > 0.3 ? .black : color }
+    private var boxColor: Color {
+        switch style.box {
+        case .black: return .black
+        case .gray: return Color(white: 0.3)
+        case .white: return .white
+        }
+    }
+
+    /// A beszélő neve ("Lucia: ...") mindig ugyanazzal a színnel, ha be van kapcsolva.
+    private func styled(_ line: String) -> Text {
+        let (speaker, rest) = TextMatch.splitSpeaker(line)
+        guard style.speakerColors, !speaker.isEmpty else { return Text(line) }
+        let palette: [Color] = [.cyan, .orange, .green, .pink, .mint, .purple, .yellow, .teal]
+        let hash = speaker.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xffff }
+        return Text(speaker).foregroundColor(palette[hash % palette.count]) + Text(rest)
+    }
+
     var body: some View {
         VStack(spacing: 3) {
+            if style.showPrevious, !channel.previous.isEmpty, channel.previous != channel.hungarian {
+                styled(channel.previous)
+                    .font(.system(size: max(10, fontSize * 0.8)))
+                    .foregroundColor(textColor.opacity(0.5))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+            }
             if !channel.hungarian.isEmpty {
                 HStack(alignment: .center, spacing: 8) {
-                    Text(channel.hungarian)
+                    styled(channel.hungarian)
                         .font(.system(size: fontSize, weight: style.bold ? .semibold : .regular))
-                        .foregroundStyle(color)
-                        .shadow(color: .black, radius: 1, y: 1)
+                        .foregroundColor(textColor)
+                        .shadow(color: style.box == .white ? .clear : .black, radius: 1, y: 1)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                     if canRetranslate {
@@ -139,7 +166,7 @@ struct ChannelBubble: View {
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 5)
-        .background(.black.opacity(channel.hungarian.isEmpty && !channel.translating ? 0 : style.backgroundOpacity),
+        .background(boxColor.opacity(channel.hungarian.isEmpty && !channel.translating ? 0 : style.backgroundOpacity),
                     in: RoundedRectangle(cornerRadius: 6))
         .animation(.easeOut(duration: 0.12), value: channel.hungarian)
     }
@@ -154,6 +181,7 @@ struct RegionEditor: View {
     @ObservedObject var dialogueText: SubtitleChannel
     @ObservedObject var objectiveText: SubtitleChannel
     let detect: () async -> RegionDetector.Result
+    let reset: () -> Void
     let done: () -> Void
     @State private var detecting = false
     @State private var note: String?
@@ -183,10 +211,7 @@ struct RegionEditor: View {
                     Label(detecting ? "Keresés…" : "Automatikus", systemImage: "viewfinder")
                 }
                 .disabled(detecting)
-                Button {
-                    dialogue = .dialogueDefault
-                    objective = .objectiveDefault
-                } label: {
+                Button(action: reset) {
                     Label("Alap", systemImage: "arrow.counterclockwise")
                 }
                 Button("Kész", action: done).bold()

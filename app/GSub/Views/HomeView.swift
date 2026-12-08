@@ -69,6 +69,9 @@ struct HomeView: View {
                         ForEach(library.games) { Text($0.name).tag(UUID?.some($0.id)) }
                     }
                     NavigationLink("Tudásbázis (feliratfájlok)") { GamesView() }
+                        .onChange(of: store.selectedGameId) { id in
+                            if let game = library.games.first(where: { $0.id == id }) { store.applyPresetIfNeeded(for: game) }
+                        }
                     NavigationLink {
                         AISettingsView()
                     } label: {
@@ -86,7 +89,7 @@ struct HomeView: View {
                 }
 
                 Section {
-                    Text("G-Sub 0.3 · Magyar felirat az eredeti helyén: párbeszéd és feladat külön sávban.")
+                    Text("G-Sub 0.4 · Játékonkénti sávok (GTA VI előbeállítással), nagy feliratfájlok betöltése.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
