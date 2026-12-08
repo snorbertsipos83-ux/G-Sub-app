@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// A 16:9-es játékkép helye a képernyőn (a videó „aspect fit” módban jelenik meg).
 func videoRect(in size: CGSize) -> CGRect {
@@ -59,8 +60,8 @@ private struct ChannelLayer: View {
             || (showEnglish && !channel.english.isEmpty)
             || (style.showPrevious && !channel.previous.isEmpty && !channel.english.isEmpty) {
             let scale = channel.kind == .dialogue || channel.kind == .objective ? 1.0 : 0.8
-            let fontSize = max(1, video.height * 0.038 * style.fontScale * scale)
             let place = layout()
+            let fontSize = place.font ?? max(1, video.height * 0.038 * style.fontScale * scale)
             // Egyetlen doboz: pontosan ott, ahol az angol szöveg volt, legalább akkora, hogy letakarja,
             // és benne a magyar felirat.
             ChannelBubble(channel: channel, color: hexColor(channel.area.color), fontSize: fontSize, style: style,
@@ -73,7 +74,47 @@ private struct ChannelLayer: View {
     }
 
     /// Hová kerüljön a doboz: a tároló (szélesség, alsó él) és a letakarandó angol szöveg helye.
-    private func layout() -> (frame: CGRect, cover: CGRect?) {
+    private func layout() -> (frame: CGRect, cover: CGRect?, font: CGFloat?) {
+        let fitted = fittedLayout()
+        if let fitted { return fitted }
+        let plain = plainLayout()
+        return (plain.frame, plain.cover, nil)
+    }
+
+    /// Az eredeti angol felirathoz igazított elrendezés: a magyar szöveg ugyanakkora betűkkel, ugyanabban a sávban,
+    /// legfeljebb eggyel több sorban, és ha így sem fér el, a betű kicsit kisebb lesz (legfeljebb 60%-ig).
+    private func fittedLayout() -> (frame: CGRect, cover: CGRect?, font: CGFloat?)? {
+        guard style.matchOriginal, !(channel.kind == .dialogue && style.placement == .custom),
+              let box = channel.box, let lineHeight = channel.lineHeight, lineHeight > 0, !channel.hungarian.isEmpty else { return nil }
+        let area = channel.area.region.rect
+        let cover = CGRect(x: video.minX + (box.minX - 0.006) * video.width,
+                           y: video.minY + (box.minY - 0.005) * video.height,
+                           width: (box.width + 0.012) * video.width,
+                           height: (box.height + 0.010) * video.height)
+        let base = max(1, lineHeight * video.height * 0.92 * style.fontScale)
+        let pad = max(3, base * 0.4)
+        // Kicsit szélesebb is lehet az angolnál (a magyar általában hosszabb), de a területen belül marad.
+        let textWidth = max(10, min(max(cover.width, min(cover.width * 1.25, area.width * video.width)), video.width) - pad * 2)
+        let font = Self.fit(channel.hungarian, base: base, width: textWidth, maxLines: channel.lineCount + 1, bold: style.bold)
+        let width = textWidth + pad * 2
+        let left = min(max(cover.midX - width / 2, video.minX), video.maxX - width)
+        return (CGRect(x: left, y: 0, width: width, height: min(cover.maxY, video.maxY)), showEnglish ? nil : cover, font)
+    }
+
+    static func fit(_ text: String, base: CGFloat, width: CGFloat, maxLines: Int, bold: Bool) -> CGFloat {
+        let minimum = base * 0.6
+        var size = base
+        while size > minimum {
+            let font = UIFont.systemFont(ofSize: size, weight: bold ? .semibold : .regular)
+            let height = (text as NSString).boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude),
+                                                         options: [.usesLineFragmentOrigin], attributes: [.font: font], context: nil).height
+            if height <= font.lineHeight * CGFloat(maxLines) + 1 { break }
+            size *= 0.95
+        }
+        return max(size, minimum)
+    }
+
+    private func plainLayout() -> (frame: CGRect, cover: CGRect?) {
         if channel.kind == .dialogue && style.placement == .custom {
             let width = video.width * style.width
             let bottom = video.minY + video.height * style.verticalPosition + video.height * 0.04

@@ -54,7 +54,8 @@ struct SubtitleStyleView: View {
             }
 
             Section("Betű és háttér") {
-                slider("Betűméret", value: $store.style.fontScale, range: 0.0...4.0,
+                Toggle("Méret az eredeti angol felirathoz igazítva", isOn: $store.style.matchOriginal)
+                slider(store.style.matchOriginal ? "Betűméret (az eredetihez képest)" : "Betűméret", value: $store.style.fontScale, range: 0.0...4.0,
                        text: "\(Int((store.style.fontScale * 100).rounded()))%")
                 Stepper("Finomhangolás: \(Int((store.style.fontScale * 100).rounded()))%",
                         value: $store.style.fontScale, in: 0.0...4.0, step: 0.02)
@@ -157,6 +158,8 @@ struct SubtitleStyleView: View {
             let r = area.region.rect
             let h = min(r.height, 0.06)
             channel.box = CGRect(x: r.minX + r.width * 0.2, y: r.maxY - h - 0.01, width: r.width * 0.6, height: h)
+            channel.lineHeight = min(h, 0.036)
+            channel.lineCount = 1
             return channel
         }
     }

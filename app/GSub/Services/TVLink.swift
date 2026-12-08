@@ -169,6 +169,7 @@ final class TVLink: ObservableObject {
                 "verticalPosition": style.verticalPosition,
                 "width": style.width,
                 "horizontalPosition": style.horizontalPosition,
+                "matchOriginal": style.matchOriginal,
             ],
             "items": items,
         ]
@@ -226,7 +227,7 @@ final class TVLink: ObservableObject {
         send(items: items, style: style)
     }
 
-    static func item(text: String, area: ReadArea, box: CGRect?) -> [String: Any] {
+    static func item(text: String, area: ReadArea, box: CGRect?, lineHeight: Double? = nil, lineCount: Int = 1) -> [String: Any] {
         var item: [String: Any] = [
             "text": text, "kind": area.kind.rawValue, "color": area.color,
             "ax": area.region.clamped.x, "ay": area.region.clamped.y,
@@ -235,6 +236,7 @@ final class TVLink: ObservableObject {
         if let box {
             item["bx"] = Double(box.minX); item["by"] = Double(box.minY)
             item["bw"] = Double(box.width); item["bh"] = Double(box.height)
+            if let lineHeight { item["lh"] = lineHeight; item["ln"] = lineCount }
         }
         return item
     }

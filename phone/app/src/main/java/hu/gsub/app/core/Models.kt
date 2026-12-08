@@ -136,6 +136,8 @@ data class SubtitleStyle(
     val holdSeconds: Int = 0,
     val showPrevious: Boolean = false,
     val speakerColors: Boolean = false,
+    /** A magyar szöveg mérete az eredeti angol felirathoz igazodik; a betűméret ehhez képest nagyít/kicsinyít. */
+    val matchOriginal: Boolean = true,
 )
 
 /** Egy párosított konzol. A kulcsok hexában. */

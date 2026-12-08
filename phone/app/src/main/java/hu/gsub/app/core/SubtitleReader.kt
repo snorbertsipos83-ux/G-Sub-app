@@ -12,7 +12,7 @@ import kotlin.math.roundToInt
 
 /** Az angol szöveg kiolvasása a játék képéből (Google ML Kit, a telefonon helyben). */
 object SubtitleReader {
-    data class Reading(val text: String, val box: NRect?) { companion object { val EMPTY = Reading("", null) } }
+    data class Reading(val text: String, val box: NRect?, val lineHeight: Double? = null, val lineCount: Int = 1) { companion object { val EMPTY = Reading("", null) } }
     private data class Line(val text: String, val rect: NRect)
 
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
@@ -57,7 +57,14 @@ object SubtitleReader {
         list = list.sortedBy { it.rect.y }
         val text = list.joinToString(" ") { it.text }.trim()
         if (!word2.containsMatchIn(text)) return Reading.EMPTY
-        return Reading(text, list.drop(1).fold(list[0].rect) { a, l -> a.union(l.rect) })
+        // Egy sorba eső darabok egy sornak számítanak; a sormagasság ehhez igazítja a magyar betűméretet.
+        val rows = mutableListOf<NRect>()
+        for (l in list) {
+            val i = rows.indexOfFirst { kotlin.math.abs(it.midY - l.rect.midY) < maxOf(it.h, l.rect.h) * 0.5 }
+            if (i >= 0) rows[i] = rows[i].union(l.rect) else rows.add(l.rect)
+        }
+        val heights = rows.map { it.h }.sorted()
+        return Reading(text, list.drop(1).fold(list[0].rect) { a, l -> a.union(l.rect) }, heights[heights.size / 2], rows.size)
     }
 
     /** A felismert szövegsorok helye egy keresési területen belül. */

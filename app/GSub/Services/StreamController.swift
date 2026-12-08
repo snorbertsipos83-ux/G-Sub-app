@@ -20,6 +20,9 @@ final class SubtitleChannel: ObservableObject, Identifiable {
     @Published var box: CGRect?
     /// Az előző magyar sor (halványan kiírható).
     @Published var previous = ""
+    /// Az eredeti angol felirat sormagassága és sorainak száma (ehhez igazodik a magyar).
+    @Published var lineHeight: Double?
+    @Published var lineCount = 1
     var clearTask: Task<Void, Never>?
 
     var lastSeen = ""
@@ -30,6 +33,7 @@ final class SubtitleChannel: ObservableObject, Identifiable {
 
     func reset() {
         english = ""; hungarian = ""; source = nil; translating = false; error = nil; box = nil; previous = ""
+        lineHeight = nil; lineCount = 1
         clearTask?.cancel(); clearTask = nil
         lastSeen = ""; handled = ""; currentEntry = nil
     }
@@ -314,7 +318,7 @@ final class StreamController: ObservableObject {
     func sendToTV() {
         guard let tv, tv.status == .connected else { return }
         let items = channels.filter { $0.area.enabled && !$0.hungarian.isEmpty }
-            .map { TVLink.item(text: $0.hungarian, area: $0.area, box: $0.box) }
+            .map { TVLink.item(text: $0.hungarian, area: $0.area, box: $0.box, lineHeight: $0.lineHeight, lineCount: $0.lineCount) }
         tv.send(items: items, style: tvStyle)
     }
 
@@ -334,7 +338,11 @@ final class StreamController: ObservableObject {
         let stable = text == channel.lastSeen
         channel.lastSeen = text
         if text != channel.english { channel.english = text }
-        if let box = reading.box { if box != channel.box { channel.box = box } }
+        if let box = reading.box {
+            if box != channel.box { channel.box = box }
+            if let lh = reading.lineHeight, lh != channel.lineHeight { channel.lineHeight = lh }
+            if reading.lineCount != channel.lineCount { channel.lineCount = reading.lineCount }
+        }
 
         guard text != channel.handled else { return }
 

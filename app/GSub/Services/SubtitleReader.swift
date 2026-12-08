@@ -34,6 +34,9 @@ enum SubtitleReader {
         var text: String
         /// Hol van a szöveg a képen (bal felső sarokból mérve, 0...1).
         var box: CGRect?
+        /** Az angol sorok átlagos magassága (a kép magasságához képest) és a sorok száma: ehhez igazodik a magyar betűméret. */
+        var lineHeight: Double? = nil
+        var lineCount = 1
         static let empty = Reading(text: "", box: nil)
     }
 
@@ -80,7 +83,16 @@ enum SubtitleReader {
         // Csak akkor szöveg, ha van benne legalább két betűs szó.
         guard text.range(of: "[A-Za-z]{2,}", options: .regularExpression) != nil else { return .empty }
         let box = lines.dropFirst().reduce(lines[0].rect) { $0.union($1.rect) }
-        return Reading(text: text, box: box)
+        // Egy sorba eső darabok (pl. gombikon miatt kettévágott sor) egy sornak számítanak.
+        var rows: [CGRect] = []
+        for line in lines {
+            if let i = rows.firstIndex(where: { abs($0.midY - line.rect.midY) < max($0.height, line.rect.height) * 0.5 }) {
+                rows[i] = rows[i].union(line.rect)
+            } else { rows.append(line.rect) }
+        }
+        let heights = rows.map(\.height).sorted()
+        let median = heights[heights.count / 2]
+        return Reading(text: text, box: box, lineHeight: Double(median), lineCount: rows.count)
     }
 
     /// A felismert szövegsorok helye (bal felső sarokból mért, 0...1) egy keresési területen belül.

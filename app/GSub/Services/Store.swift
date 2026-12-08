@@ -51,6 +51,8 @@ struct SubtitleStyle: Codable, Equatable {
     var showPrevious = false
     /// A beszélő neve mindig ugyanolyan színnel.
     var speakerColors = false
+    /// A magyar szöveg mérete az eredeti angol felirathoz igazodik (betűméret és doboz), a betűméret-csúszka ehhez képest nagyít vagy kicsinyít.
+    var matchOriginal = true
 
     init() {}
 
@@ -69,6 +71,7 @@ struct SubtitleStyle: Codable, Equatable {
         holdSeconds = (try? c.decode(Int.self, forKey: .holdSeconds)) ?? d.holdSeconds
         showPrevious = (try? c.decode(Bool.self, forKey: .showPrevious)) ?? d.showPrevious
         speakerColors = (try? c.decode(Bool.self, forKey: .speakerColors)) ?? d.speakerColors
+        matchOriginal = (try? c.decode(Bool.self, forKey: .matchOriginal)) ?? d.matchOriginal
     }
 }
 

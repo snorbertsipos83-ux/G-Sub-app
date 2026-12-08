@@ -113,7 +113,7 @@ struct HomeView: View {
                 }
 
                 Section {
-                    Text("G-Sub 0.10 · Üveges (iOS 26) megjelenés, feliratok a tévén is.")
+                    Text("G-Sub 0.11 · A magyar felirat az eredeti angol méretéhez igazodik.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }.listRowBackground(GlassRowBackground())

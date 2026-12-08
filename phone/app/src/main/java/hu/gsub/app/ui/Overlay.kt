@@ -34,6 +34,8 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -79,11 +81,38 @@ private fun ChannelLayer(ch: SubtitleChannel, video: Rect, style: SubtitleStyle,
     if (!visible || video.width <= 0f) return
     val density = LocalDensity.current
     val scale = if (ch.kind.isMain) 1.0 else 0.8
-    val fontPx = maxOf(1.0, video.height * 0.038 * style.fontScale * scale).toFloat()
+    var fontPx = maxOf(1.0, video.height * 0.038 * style.fontScale * scale).toFloat()
     val vw = video.width; val vh = video.height
+    val measurer = rememberTextMeasurer()
 
     val left: Float; val width: Float; val bottom: Float; var cover: Rect? = null
-    if (ch.kind == AreaKind.DIALOGUE && style.placement == Placement.CUSTOM) {
+    val box0 = ch.box; val lh = ch.lineHeight
+    val fitted = style.matchOriginal && !(ch.kind == AreaKind.DIALOGUE && style.placement == Placement.CUSTOM) &&
+        box0 != null && lh != null && lh > 0 && ch.hungarian.isNotEmpty()
+    if (fitted && box0 != null && lh != null) {
+        // Az eredeti angol felirathoz igazítva: ugyanakkora betű, ugyanabban a sávban, legfeljebb eggyel több sorban;
+        // ha így sem fér el, kicsit kisebb betű (legfeljebb 60%-ig).
+        val area = ch.area.region.rect
+        val c = Rect((video.left + (box0.x - 0.006) * vw).toFloat(), (video.top + (box0.y - 0.005) * vh).toFloat(),
+            (video.left + (box0.maxX + 0.006) * vw).toFloat(), (video.top + (box0.maxY + 0.005) * vh).toFloat())
+        val base = maxOf(1f, (lh * vh * 0.92 * style.fontScale).toFloat())
+        val pad = maxOf(3f, base * 0.4f)
+        val textW = maxOf(10f, minOf(maxOf(c.width, minOf(c.width * 1.25f, (area.w * vw).toFloat())), vw) - pad * 2)
+        var size = base
+        val minimum = base * 0.6f
+        while (size > minimum) {
+            val lines = measurer.measure(AnnotatedString(ch.hungarian),
+                TextStyle(fontSize = with(density) { size.toSp() }, fontWeight = if (style.bold) FontWeight.SemiBold else FontWeight.Normal),
+                constraints = Constraints(maxWidth = textW.toInt())).lineCount
+            if (lines <= ch.lineCount + 1) break
+            size *= 0.95f
+        }
+        fontPx = maxOf(size, minimum)
+        width = textW + pad * 2
+        left = (c.center.x - width / 2).coerceIn(video.left, maxOf(video.left, video.right - width))
+        bottom = minOf(c.bottom, video.bottom)
+        if (!showEnglish) cover = c
+    } else if (ch.kind == AreaKind.DIALOGUE && style.placement == Placement.CUSTOM) {
         width = (vw * style.width).toFloat()
         bottom = (video.top + vh * style.verticalPosition + vh * 0.04).toFloat()
         val center = (video.left + vw * style.horizontalPosition).toFloat()

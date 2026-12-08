@@ -16,6 +16,8 @@ final class SubtitleState {
         float bx = -1, by = -1, bw = 0, bh = 0;
         /** Az olvasási terület (0..1). */
         float ax = 0.15f, ay = 0.7f, aw = 0.7f, ah = 0.2f;
+        /** Az eredeti angol sorok magassága (0..1) és száma: ehhez igazodik a magyar betűméret. */
+        float lh = -1; int ln = 1;
     }
 
     float fontScale = 1f;
@@ -26,6 +28,7 @@ final class SubtitleState {
     float verticalPosition = 0.8f;
     float width = 0.75f;
     float horizontalPosition = 0.5f;
+    boolean matchOriginal = true;
     final List<Item> items = new ArrayList<>();
 
     static SubtitleState parse(JSONObject json) {
@@ -40,6 +43,7 @@ final class SubtitleState {
             s.verticalPosition = (float) st.optDouble("verticalPosition", 0.8);
             s.width = (float) st.optDouble("width", 0.75);
             s.horizontalPosition = (float) st.optDouble("horizontalPosition", 0.5);
+            s.matchOriginal = st.optBoolean("matchOriginal", true);
         }
         JSONArray arr = json.optJSONArray("items");
         if (arr != null) {
@@ -55,6 +59,7 @@ final class SubtitleState {
                 if (o.has("bx")) {
                     it.bx = (float) o.optDouble("bx"); it.by = (float) o.optDouble("by");
                     it.bw = (float) o.optDouble("bw"); it.bh = (float) o.optDouble("bh");
+                    it.lh = (float) o.optDouble("lh", -1); it.ln = Math.max(1, o.optInt("ln", 1));
                 }
                 it.ax = (float) o.optDouble("ax", it.ax); it.ay = (float) o.optDouble("ay", it.ay);
                 it.aw = (float) o.optDouble("aw", it.aw); it.ah = (float) o.optDouble("ah", it.ah);

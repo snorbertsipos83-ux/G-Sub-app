@@ -82,7 +82,8 @@ fun StyleScreen(back: () -> Unit, live: (suspend () -> Bitmap?)?, openAreas: () 
         }
         section("Betű és háttér") {
             val pct = (s.fontScale * 100).roundToInt()
-            SliderRow("Betűméret", s.fontScale.toFloat(), 0f..4f, "$pct%") { set(s.copy(fontScale = it.toDouble())) }
+            ToggleRow("Méret az eredeti angol felirathoz igazítva", s.matchOriginal) { set(s.copy(matchOriginal = it)) }
+            SliderRow(if (s.matchOriginal) "Betűméret (az eredetihez képest)" else "Betűméret", s.fontScale.toFloat(), 0f..4f, "$pct%") { set(s.copy(fontScale = it.toDouble())) }
             StepperRow("Finomhangolás", "$pct%", { set(s.copy(fontScale = (s.fontScale - 0.02).coerceIn(0.0, 4.0))) },
                 { set(s.copy(fontScale = (s.fontScale + 0.02).coerceIn(0.0, 4.0))) })
             SliderRow("Háttér sötétsége", s.backgroundOpacity.toFloat(), 0f..1f, "${(s.backgroundOpacity * 100).toInt()}%") { set(s.copy(backgroundOpacity = it.toDouble())) }
@@ -115,6 +116,8 @@ fun sampleChannels(areas: List<hu.gsub.app.core.ReadArea>, style: SubtitleStyle)
             val r = area.region.rect
             val h = minOf(r.h, 0.06)
             box = NRect(r.x + r.w * 0.2, r.maxY - h - 0.01, r.w * 0.6, h)
+            lineHeight = minOf(h, 0.036)
+            lineCount = 1
         }
     }
 

@@ -51,10 +51,33 @@ final class OverlayView extends View {
             textPaint.setColor(whiteBox ? 0xff000000 : it.color);
             textPaint.setShadowLayer(whiteBox ? 0 : fontPx * 0.06f, 0, fontPx * 0.04f, 0xff000000);
 
-            float padX = Math.max(3f, fontPx * 0.4f), padY = Math.max(1f, fontPx * 0.15f);
             RectF cover = null;
             float maxWidth, centerX, bottom;
-            if ("dialogue".equals(it.kind) && s.custom) {
+            boolean fitted = s.matchOriginal && it.lh > 0 && it.bx >= 0 && !("dialogue".equals(it.kind) && s.custom);
+            if (fitted) {
+                // Az eredeti angol felirathoz igazítva: ugyanakkora betű, ugyanabban a sávban,
+                // legfeljebb eggyel több sorban; ha így sem fér el, kicsit kisebb betű (legfeljebb 60%-ig).
+                cover = new RectF((it.bx - 0.006f) * W, (it.by - 0.005f) * H, (it.bx + it.bw + 0.006f) * W, (it.by + it.bh + 0.005f) * H);
+                float base = Math.max(1f, it.lh * H * 0.92f * s.fontScale);
+                float pad = Math.max(3f, base * 0.4f);
+                float textW = Math.max(10f, Math.min(Math.max(cover.width(), Math.min(cover.width() * 1.25f, it.aw * W)), W) - pad * 2);
+                float size = base, minimum = base * 0.6f;
+                while (size > minimum) {
+                    textPaint.setTextSize(size);
+                    StaticLayout probe = StaticLayout.Builder.obtain(it.text, 0, it.text.length(), textPaint, (int) textW).build();
+                    if (probe.getLineCount() <= it.ln + 1) break;
+                    size *= 0.95f;
+                }
+                fontPx = Math.max(size, minimum);
+                textPaint.setTextSize(fontPx);
+                textPaint.setShadowLayer(whiteBox ? 0 : fontPx * 0.06f, 0, fontPx * 0.04f, 0xff000000);
+            }
+            float padX = Math.max(3f, fontPx * 0.4f), padY = Math.max(1f, fontPx * 0.15f);
+            if (fitted) {
+                maxWidth = Math.min(Math.max(cover.width(), Math.min(cover.width() * 1.25f, it.aw * W)), W);
+                centerX = cover.centerX();
+                bottom = cover.bottom;
+            } else if ("dialogue".equals(it.kind) && s.custom) {
                 maxWidth = W * s.width;
                 centerX = W * s.horizontalPosition;
                 bottom = H * s.verticalPosition + H * 0.04f;
