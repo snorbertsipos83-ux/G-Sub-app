@@ -178,6 +178,7 @@ struct AreaEditorView: View {
                 var region = areas[i].region
                 region[keyPath: key] = value
                 areas[i].region = region.clamped
+                areas[i].follow = false
             }), in: (key == \ScreenRegion.width ? 0.05 : key == \ScreenRegion.height ? 0.03 : 0)...1)
         }
     }
@@ -240,6 +241,7 @@ private struct AreaBox: View {
                     .onChanged { value in
                         let base = start ?? area.region
                         if start == nil { start = area.region }
+                        area.follow = false
                         area.region = ScreenRegion(x: base.x + value.translation.width / video.width,
                                                    y: base.y + value.translation.height / video.height,
                                                    width: base.width, height: base.height).clamped
@@ -270,6 +272,7 @@ private struct AreaBox: View {
                         .onChanged { value in
                             let base = start ?? area.region
                             if start == nil { start = area.region }
+                            area.follow = false
                             area.region = ScreenRegion(x: base.x, y: base.y,
                                                        width: base.width + value.translation.width / video.width,
                                                        height: base.height + value.translation.height / video.height).clamped

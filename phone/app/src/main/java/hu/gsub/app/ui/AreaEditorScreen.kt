@@ -119,7 +119,7 @@ private fun AreaBox(area: ReadArea, v: androidx.compose.ui.geometry.Rect, select
                         detectDragGestures { change, drag ->
                             change.consume()
                             val c = current
-                            update(c.copy(region = c.region.copy(x = c.region.x + drag.x / v.width, y = c.region.y + drag.y / v.height).clamped))
+                            update(c.copy(follow = false, region = c.region.copy(x = c.region.x + drag.x / v.width, y = c.region.y + drag.y / v.height).clamped))
                         }
                     } else m.clickable(onClick = select)
                 })
@@ -132,7 +132,7 @@ private fun AreaBox(area: ReadArea, v: androidx.compose.ui.geometry.Rect, select
                     detectDragGestures { change, drag ->
                         change.consume()
                         val c = current
-                        update(c.copy(region = c.region.copy(width = c.region.width + drag.x / v.width, height = c.region.height + drag.y / v.height).clamped))
+                        update(c.copy(follow = false, region = c.region.copy(width = c.region.width + drag.x / v.width, height = c.region.height + drag.y / v.height).clamped))
                     }
                 }, contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.OpenInFull, "Méretezés", tint = Color.Black, modifier = Modifier.size(14.dp))
@@ -180,10 +180,10 @@ private fun Panel(selectedId: String?, select: (String?) -> Unit, detect: (suspe
                 }
             }
             if (sel.kind == AreaKind.DIALOGUE) ToggleRow("Felirat helyének követése", sel.follow) { update(sel.copy(follow = it)) }
-            fine("Bal szél", sel.region.x, 0f) { update(sel.copy(region = sel.region.copy(x = it).clamped)) }
-            fine("Felső szél", sel.region.y, 0f) { update(sel.copy(region = sel.region.copy(y = it).clamped)) }
-            fine("Szélesség", sel.region.width, 0.05f) { update(sel.copy(region = sel.region.copy(width = it).clamped)) }
-            fine("Magasság", sel.region.height, 0.03f) { update(sel.copy(region = sel.region.copy(height = it).clamped)) }
+            fine("Bal szél", sel.region.x, 0f) { update(sel.copy(follow = false, region = sel.region.copy(x = it).clamped)) }
+            fine("Felső szél", sel.region.y, 0f) { update(sel.copy(follow = false, region = sel.region.copy(y = it).clamped)) }
+            fine("Szélesség", sel.region.width, 0.05f) { update(sel.copy(follow = false, region = sel.region.copy(width = it).clamped)) }
+            fine("Magasság", sel.region.height, 0.03f) { update(sel.copy(follow = false, region = sel.region.copy(height = it).clamped)) }
             if (detect != null) ActionRow(if (detecting) "Keresés…" else "Felirat automatikus megkeresése", Icons.Filled.CenterFocusWeak, enabled = !detecting) {
                 detecting = true
                 note = "Keresem a szöveget, tartsd a képen a feliratot…"

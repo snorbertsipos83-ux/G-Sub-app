@@ -465,8 +465,13 @@ final class StreamController: ObservableObject {
                 let r = c.area.region.clamped
                 return CGRect(x: r.x, y: r.y, width: r.width, height: r.height)
             }
-            let candidates = boxes.filter { box in !others.contains { $0.contains(CGPoint(x: box.midX, y: box.midY)) } }
+            // A kép legalja (gombsúgó-sáv: "Select", "Back" stb.) soha nem felirat.
+            let candidates = boxes.filter { box in box.midY < 0.93 && !others.contains { $0.contains(CGPoint(x: box.midX, y: box.midY)) } }
             guard var found = RegionDetector.detect(from: candidates).dialogue else { continue }
+            // Csak a beállított hely közelében igazít, nem ugrik el máshová (pl. egy menü szövegére).
+            let current = channel.area.region
+            guard abs((found.y + found.height / 2) - (current.y + current.height / 2)) < 0.15,
+                  abs((found.x + found.width / 2) - (current.x + current.width / 2)) < 0.2 else { continue }
             // Ne lógjon bele az alatta lévő területekbe.
             for other in others where other.minY > found.y && other.minY < found.y + found.height
                 && other.maxX > found.x && other.minX < found.x + found.width {

@@ -89,7 +89,7 @@ data class ReadArea(
 object AreaPresets {
     val standard: List<ReadArea>
         get() = listOf(
-            ReadArea(name = "Felirat", kind = AreaKind.DIALOGUE, region = ScreenRegion.dialogueDefault, follow = true),
+            ReadArea(name = "Felirat", kind = AreaKind.DIALOGUE, region = ScreenRegion.dialogueDefault),
             ReadArea(name = "Feladat", kind = AreaKind.OBJECTIVE, region = ScreenRegion.objectiveDefault),
         )
 

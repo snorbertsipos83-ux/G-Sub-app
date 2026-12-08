@@ -282,7 +282,7 @@ struct ReadArea: Codable, Identifiable, Equatable {
 /// Ismert játékok bevált olvasási területei.
 enum AreaPresets {
     static var standard: [ReadArea] {
-        [ReadArea(name: "Felirat", kind: .dialogue, region: .dialogueDefault, follow: true),
+        [ReadArea(name: "Felirat", kind: .dialogue, region: .dialogueDefault),
          ReadArea(name: "Feladat", kind: .objective, region: .objectiveDefault)]
     }
 

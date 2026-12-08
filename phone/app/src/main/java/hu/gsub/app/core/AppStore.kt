@@ -63,7 +63,14 @@ class AppStore(context: Context) {
         decode<List<ReadArea>>("readAreas")?.takeIf { it.isNotEmpty() }?.let { areas = it }
         decode<Map<String, List<ReadArea>>>("gameAreas")?.let { gameAreas = it }
         decode<SubtitleStyle>("subtitleStyle")?.let { style = it }
+        // Egyszeri javítás: a követés alapból ki van kapcsolva (menük szövegére is ráugorhatott).
+        val migrate = !prefs.getBoolean("followOffV1", false)
+        if (migrate) {
+            areas = areas.map { it.copy(follow = false) }
+            gameAreas = gameAreas.mapValues { e -> e.value.map { it.copy(follow = false) } }
+        }
         loading = false
+        if (migrate) { save(); prefs.edit().putBoolean("followOffV1", true).apply() }
     }
 
     private inline fun <reified T> decode(key: String): T? =

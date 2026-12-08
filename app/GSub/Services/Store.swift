@@ -131,9 +131,17 @@ final class AppStore: ObservableObject {
            let value = try? JSONDecoder().decode([ReadArea].self, from: data), !value.isEmpty { areas = value }
         if let data = defaults.data(forKey: "gameAreas"),
            let value = try? JSONDecoder().decode([String: [ReadArea]].self, from: data) { gameAreas = value }
+        // Egyszeri javítás: a "követés" alapból ki van kapcsolva, mert menük szövegére is ráugorhatott,
+        // és a kézzel beállított hely helyett máshová tette a területet.
+        if !defaults.bool(forKey: "followOffV1") {
+            areas = areas.map { var a = $0; a.follow = false; return a }
+            gameAreas = gameAreas.mapValues { $0.map { var a = $0; a.follow = false; return a } }
+            defaults.set(true, forKey: "followOffV1")
+        }
         if let data = defaults.data(forKey: "subtitleStyle"),
            let value = try? JSONDecoder().decode(SubtitleStyle.self, from: data) { style = value }
         loading = false
+        save()
     }
 
     private var applying = false

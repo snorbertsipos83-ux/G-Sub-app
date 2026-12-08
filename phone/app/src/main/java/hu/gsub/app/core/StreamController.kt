@@ -335,8 +335,13 @@ class StreamController(private val library: GameLibrary, private val tv: TvLink)
     private fun follow(boxes: List<NRect>) {
         for (ch in channels.filter { it.area.enabled && it.area.follow }) {
             val others = channels.filter { it.id != ch.id && it.area.enabled }.map { it.area.region.rect }
-            val candidates = boxes.filter { b -> others.none { it.contains(b.midX, b.midY) } }
+            // A kép legalja (gombsúgó-sáv) soha nem felirat.
+            val candidates = boxes.filter { b -> b.midY < 0.93 && others.none { it.contains(b.midX, b.midY) } }
             var found = RegionDetector.detectDialogue(candidates) ?: continue
+            // Csak a beállított hely közelében igazít, nem ugrik el máshová.
+            val cur = ch.area.region
+            if (kotlin.math.abs((found.y + found.height / 2) - (cur.y + cur.height / 2)) >= 0.15 ||
+                kotlin.math.abs((found.x + found.width / 2) - (cur.x + cur.width / 2)) >= 0.2) continue
             for (o in others) {
                 if (o.y > found.y && o.y < found.y + found.height && o.maxX > found.x && o.x < found.x + found.width)
                     found = found.copy(height = o.y - found.y)
