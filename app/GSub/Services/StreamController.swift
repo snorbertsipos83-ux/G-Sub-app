@@ -82,6 +82,9 @@ final class StreamController: ObservableObject {
     private var pip: PictureInPicture?
     @Published private(set) var pipActive = false
     var backgroundEnabled = true
+    /// A tévés app, ha kapcsolódva van: oda is kimennek a feliratok.
+    weak var tv: TVLink?
+    var tvStyle = SubtitleStyle()
     private var stream: GSStream?
     private var readerTask: Task<Void, Never>?
 
@@ -240,6 +243,7 @@ final class StreamController: ObservableObject {
             DispatchQueue.global(qos: .userInitiated).async { stream.stop() }
         }
         stream = nil
+        tv?.clear()
         pip?.stop()
         keepAlive.stop()
         displayLayer.flushAndRemoveImage()
@@ -297,12 +301,21 @@ final class StreamController: ObservableObject {
                     self.process(reading, in: channel)
                 }
                 if let boxes = result.1 { self.follow(boxes) }
+                self.sendToTV()
                 if self.pipActive {
                     self.burner.update(self.channels.filter { $0.area.enabled && !$0.hungarian.isEmpty }
                         .map { ($0.hungarian, UIColor(hexColor($0.area.color))) })
                 }
             }
         }
+    }
+
+    /// A kint lévő magyar szövegek átküldése a tévének (csak változáskor megy ki).
+    func sendToTV() {
+        guard let tv, tv.status == .connected else { return }
+        let items = channels.filter { $0.area.enabled && !$0.hungarian.isEmpty }
+            .map { TVLink.item(text: $0.hungarian, area: $0.area, box: $0.box) }
+        tv.send(items: items, style: tvStyle)
     }
 
     /// A legutóbbi képkocka képként (a beállító nézetek élő hátteréhez).

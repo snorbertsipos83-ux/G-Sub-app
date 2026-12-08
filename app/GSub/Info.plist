@@ -21,7 +21,11 @@
         <string>UIInterfaceOrientationLandscapeRight</string>
     </array>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>A G-Sub a helyi hálózaton kapcsolódik a PlayStationödhöz.</string>
+    <string>A G-Sub a helyi hálózaton kapcsolódik a PlayStationödhöz és a tévén futó G-Sub TV-hez.</string>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_gsub._tcp</string>
+    </array>
     <key>ITSAppUsesNonExemptEncryption</key><false/>
     <key>UIFileSharingEnabled</key><true/>
     <key>UIBackgroundModes</key>

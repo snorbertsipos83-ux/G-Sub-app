@@ -4,10 +4,16 @@ import SwiftUI
 struct GSubApp: App {
     @StateObject private var store = AppStore()
     @StateObject private var library = GameLibrary()
+    @StateObject private var tv = TVLink()
 
     var body: some Scene {
         WindowGroup {
-            HomeView().environmentObject(store).environmentObject(library)
+            HomeView().environmentObject(store).environmentObject(library).environmentObject(tv)
+                .onAppear {
+                    if store.tvEnabled {
+                        tv.connect(host: store.tvHost, serviceName: store.tvServiceName.isEmpty ? nil : store.tvServiceName, code: store.tvCode)
+                    }
+                }
         }
     }
 }
@@ -15,6 +21,7 @@ struct GSubApp: App {
 struct HomeView: View {
     @EnvironmentObject private var store: AppStore
     @EnvironmentObject private var library: GameLibrary
+    @EnvironmentObject private var tv: TVLink
     @State private var showLogin = false
     @State private var manualId = ""
     @State private var showManual = false
@@ -84,13 +91,22 @@ struct HomeView: View {
                 }
 
                 Section("Beállítások") {
+                    NavigationLink {
+                        TVSettingsView()
+                    } label: {
+                        HStack {
+                            Label("Tévé (G-Sub TV)", systemImage: "tv")
+                            Spacer()
+                            Text(store.tvEnabled ? tv.status.text : "Kikapcsolva").foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
                     NavigationLink("Felirat megjelenése") { SubtitleStyleView() }
                     Toggle("Full HD kép (élesebb felirat)", isOn: $store.fullHD)
                     Toggle("Futás háttérben (kép a képben)", isOn: $store.backgroundEnabled)
                 }
 
                 Section {
-                    Text("G-Sub 0.8 · Futás háttérben, kép a képben ablak magyar felirattal.")
+                    Text("G-Sub 0.9 · Feliratok a tévén is (G-Sub TV).")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -113,7 +129,7 @@ struct HomeView: View {
                 Button("Rendben", role: .cancel) {}
             } message: { Text(notice ?? "") }
             .fullScreenCover(item: $streaming) { console in
-                StreamView(console: console).environmentObject(store).environmentObject(library)
+                StreamView(console: console).environmentObject(store).environmentObject(library).environmentObject(tv)
             }
         }
     }

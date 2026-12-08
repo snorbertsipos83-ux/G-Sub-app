@@ -6,6 +6,7 @@ struct StreamView: View {
     let console: SavedConsole
     @EnvironmentObject private var store: AppStore
     @EnvironmentObject private var library: GameLibrary
+    @EnvironmentObject private var tv: TVLink
     @Environment(\.dismiss) private var dismiss
     @StateObject private var controller = StreamController()
     @State private var loginPin = ""
@@ -91,6 +92,10 @@ struct StreamView: View {
         .onAppear(perform: connect)
         .onChange(of: store.areas) { controller.setAreas($0) }
         .onChange(of: store.style.holdSeconds) { controller.holdSeconds = $0 }
+        .onChange(of: store.style) { style in
+            controller.tvStyle = style
+            controller.sendToTV()
+        }
         .onChange(of: editingAreas) { controller.followPaused = $0 }
         .onDisappear { controller.stop() }
         // Területek beállítása élő képen; a fordítás közben is fut, így azonnal látszik a hatása.
@@ -116,6 +121,7 @@ struct StreamView: View {
             }
             .environmentObject(store)
             .environmentObject(library)
+            .environmentObject(tv)
             .presentationDetents([.medium, .large])
         }
         .alert("A konzol PIN-kódot kér", isPresented: Binding(get: { controller.phase == .needsPin }, set: { _ in })) {
@@ -152,6 +158,8 @@ struct StreamView: View {
         controller.setAreas(store.areas)
         controller.holdSeconds = store.style.holdSeconds
         controller.backgroundEnabled = store.backgroundEnabled
+        controller.tv = tv
+        controller.tvStyle = store.style
         controller.onAreaMoved = { moved in
             if let i = store.areas.firstIndex(where: { $0.id == moved.id }) { store.areas[i] = moved }
         }

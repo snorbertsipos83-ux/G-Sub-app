@@ -7,6 +7,7 @@ struct SubtitleStyleView: View {
     var liveImage: (() async -> UIImage?)? = nil
     @EnvironmentObject private var store: AppStore
     @EnvironmentObject private var library: GameLibrary
+    @EnvironmentObject private var tv: TVLink
     @State private var image: UIImage? = FrameSnapshot.load()
     @State private var showAreas = false
 
@@ -77,6 +78,14 @@ struct SubtitleStyleView: View {
                 }
                 Toggle("Előző sor halványan fent marad", isOn: $store.style.showPrevious)
                 Toggle("Beszélő neve saját színnel", isOn: $store.style.speakerColors)
+            }
+
+            if tv.status == .connected {
+                Section {
+                    Button("Kipróbálás a tévén (5 másodperc)") { tv.sendTest(style: store.style, areas: store.areas) }
+                } footer: {
+                    Text("Játék közben minden változtatás azonnal a tévén is megjelenik.")
+                }
             }
 
             Section {
