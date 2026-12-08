@@ -65,8 +65,9 @@ jobs:
           export GSUB_KEYSTORE=~/.gsub-keystore/gsub-tv.jks
           export GSUB_KEYSTORE_PASSWORD="$(cat ~/.gsub-keystore/password)"
           gradle -p phone assembleRelease --no-daemon --stacktrace > build.log 2>&1 || {
-            grep -E "^e: |error:|ERROR|FAILED|What went wrong" -A3 build.log | head -150
-            tail -n 60 build.log
+            echo "=== Kotlin-hibák ==="; grep -E "^e: " build.log | sed 's|.*/java/||' | head -80 || true
+            echo "=== C-hibák ==="; grep -E "^C/C\+\+:.*error:" build.log | head -30 || true
+            echo "=== Mi romlott el ==="; grep -A8 "What went wrong" build.log | head -40 || true
             exit 1
           }
           tail -n 5 build.log
