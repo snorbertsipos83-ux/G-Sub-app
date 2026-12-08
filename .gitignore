@@ -10,3 +10,8 @@ tv/*.jks
 tv/.gradle/
 tv/build/
 tv/app/build/
+phone/.gradle
+phone/build
+phone/app/build
+phone/app/.cxx
+phone/local.properties
