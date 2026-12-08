@@ -86,10 +86,11 @@ struct HomeView: View {
                 Section("Beállítások") {
                     NavigationLink("Felirat megjelenése") { SubtitleStyleView() }
                     Toggle("Full HD kép (élesebb felirat)", isOn: $store.fullHD)
+                    Toggle("Futás háttérben (kép a képben)", isOn: $store.backgroundEnabled)
                 }
 
                 Section {
-                    Text("G-Sub 0.7 · Kézi javítás játék közben (gépeléssel vagy diktálással).")
+                    Text("G-Sub 0.8 · Futás háttérben, kép a képben ablak magyar felirattal.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }

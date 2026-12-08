@@ -39,6 +39,14 @@ struct StreamView: View {
                         Image(systemName: "rectangle.dashed").font(.title2)
                     }
                     .accessibilityLabel("Olvasási területek")
+                    if store.backgroundEnabled && controller.pictureInPictureSupported {
+                        Button {
+                            controller.startPictureInPicture()
+                        } label: {
+                            Image(systemName: "pip.enter").font(.title2)
+                        }
+                        .accessibilityLabel("Kép a képben")
+                    }
                     Button {
                         correctionStart = nil
                         showCorrections = true
@@ -143,6 +151,7 @@ struct StreamView: View {
         if let game { store.applyPresetIfNeeded(for: game) }
         controller.setAreas(store.areas)
         controller.holdSeconds = store.style.holdSeconds
+        controller.backgroundEnabled = store.backgroundEnabled
         controller.onAreaMoved = { moved in
             if let i = store.areas.firstIndex(where: { $0.id == moved.id }) { store.areas[i] = moved }
         }

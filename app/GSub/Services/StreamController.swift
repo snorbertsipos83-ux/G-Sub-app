@@ -76,6 +76,12 @@ final class StreamController: ObservableObject {
     }
 
     let displayLayer = AVSampleBufferDisplayLayer()
+    // Háttérben futás és kép-a-képben ablak
+    private let keepAlive = BackgroundKeepAlive()
+    private let burner = SubtitleBurner()
+    private var pip: PictureInPicture?
+    @Published private(set) var pipActive = false
+    var backgroundEnabled = true
     private var stream: GSStream?
     private var readerTask: Task<Void, Never>?
 
@@ -199,8 +205,26 @@ final class StreamController: ObservableObject {
             return
         }
         UIApplication.shared.isIdleTimerDisabled = true
+        if backgroundEnabled { startBackgroundSupport(for: stream) }
         startReading()
     }
+
+    private func startBackgroundSupport(for stream: GSStream) {
+        keepAlive.start()
+        if pip == nil { pip = PictureInPicture(layer: displayLayer) }
+        let burner = self.burner
+        pip?.onActiveChange = { [weak self, weak stream] active in
+            DispatchQueue.main.async {
+                self?.pipActive = active
+                // A lebegő ablakban a felület nem látszik, ezért ott a feliratot a képre írjuk.
+                stream?.frameTransform = active ? { frame in burner.apply(to: frame).map { Unmanaged.passRetained($0) } } : nil
+            }
+        }
+    }
+
+    /// A kép-a-képben ablak kézi indítása.
+    func startPictureInPicture() { pip?.start() }
+    var pictureInPictureSupported: Bool { pip?.isSupported ?? false }
 
     func sendPin(_ pin: String) {
         stream?.sendLoginPin(pin)
@@ -216,6 +240,8 @@ final class StreamController: ObservableObject {
             DispatchQueue.global(qos: .userInitiated).async { stream.stop() }
         }
         stream = nil
+        pip?.stop()
+        keepAlive.stop()
         displayLayer.flushAndRemoveImage()
         saveKnowledge()
         UIApplication.shared.isIdleTimerDisabled = false
@@ -271,6 +297,10 @@ final class StreamController: ObservableObject {
                     self.process(reading, in: channel)
                 }
                 if let boxes = result.1 { self.follow(boxes) }
+                if self.pipActive {
+                    self.burner.update(self.channels.filter { $0.area.enabled && !$0.hungarian.isEmpty }
+                        .map { ($0.hungarian, UIColor(hexColor($0.area.color))) })
+                }
             }
         }
     }

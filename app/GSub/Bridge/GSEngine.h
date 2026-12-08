@@ -45,6 +45,9 @@ typedef void (^GSStreamStateHandler)(GSStreamState state, NSString * _Nullable m
 @property (nonatomic, strong, nullable) AVSampleBufferDisplayLayer *displayLayer;
 @property (nonatomic, copy, nullable) GSStreamStateHandler stateHandler;
 @property (nonatomic, readonly) uint64_t decodedFrames;
+/// Ha be van állítva, minden megjelenítendő képkockát átalakíthat (pl. ráégetett felirat a kép-a-képben módhoz).
+/// +1-es (megtartott) képpuffert ad vissza, vagy NULL-t, ha az eredeti kép maradjon.
+@property (atomic, copy, nullable) CVPixelBufferRef _Nullable (^frameTransform)(CVPixelBufferRef frame);
 
 - (instancetype)initWithHost:(NSString *)host
                      console:(GSRegisteredConsole *)console

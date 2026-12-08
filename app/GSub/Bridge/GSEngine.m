@@ -468,12 +468,20 @@ static void gs_event_cb(ChiakiEvent *event, void *user) {
 
     AVSampleBufferDisplayLayer *layer = self.displayLayer;
     if (!layer) return;
+    CVPixelBufferRef transformed = NULL;
+    CVPixelBufferRef (^transform)(CVPixelBufferRef) = self.frameTransform;
+    if (transform) transformed = transform(image);
+    CVImageBufferRef shown = transformed ? transformed : image;
     CMVideoFormatDescriptionRef desc = NULL;
-    if (CMVideoFormatDescriptionCreateForImageBuffer(kCFAllocatorDefault, image, &desc) != noErr) return;
+    if (CMVideoFormatDescriptionCreateForImageBuffer(kCFAllocatorDefault, shown, &desc) != noErr) {
+        if (transformed) CVPixelBufferRelease(transformed);
+        return;
+    }
     CMSampleTimingInfo timing = { kCMTimeInvalid, CMTimeMake((int64_t)_decoded, 30), kCMTimeInvalid };
     CMSampleBufferRef sample = NULL;
-    OSStatus status = CMSampleBufferCreateReadyWithImageBuffer(kCFAllocatorDefault, image, desc, &timing, &sample);
+    OSStatus status = CMSampleBufferCreateReadyWithImageBuffer(kCFAllocatorDefault, shown, desc, &timing, &sample);
     CFRelease(desc);
+    if (transformed) CVPixelBufferRelease(transformed);
     if (status != noErr || !sample) return;
     CFArrayRef attachments = CMSampleBufferGetSampleAttachmentsArray(sample, true);
     if (attachments && CFArrayGetCount(attachments) > 0) {

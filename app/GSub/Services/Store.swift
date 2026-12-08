@@ -97,6 +97,8 @@ final class AppStore: ObservableObject {
     @Published var openAIModel = AIProvider.openai.defaultModel { didSet { save() } }
     @Published var showEnglish = false { didSet { save() } }
     @Published var style = SubtitleStyle() { didSet { save() } }
+    /// Futás háttérben (kilépve vagy lezárt telefonnal is), kép-a-képben ablakkal.
+    @Published var backgroundEnabled = true { didSet { save() } }
 
     private let defaults = UserDefaults.standard
     private var loading = true
@@ -112,6 +114,7 @@ final class AppStore: ObservableObject {
         if let m = defaults.string(forKey: "claudeModel"), !m.isEmpty { claudeModel = m }
         if let m = defaults.string(forKey: "openAIModel"), !m.isEmpty { openAIModel = m }
         showEnglish = defaults.bool(forKey: "showEnglish")
+        if defaults.object(forKey: "backgroundEnabled") != nil { backgroundEnabled = defaults.bool(forKey: "backgroundEnabled") }
         if let data = defaults.data(forKey: "readAreas"),
            let value = try? JSONDecoder().decode([ReadArea].self, from: data), !value.isEmpty { areas = value }
         if let data = defaults.data(forKey: "gameAreas"),
@@ -175,6 +178,7 @@ final class AppStore: ObservableObject {
         defaults.set(openAIModel, forKey: "openAIModel")
         defaults.set(showEnglish, forKey: "showEnglish")
         defaults.set(try? JSONEncoder().encode(areas), forKey: "readAreas")
+        defaults.set(backgroundEnabled, forKey: "backgroundEnabled")
         defaults.set(try? JSONEncoder().encode(style), forKey: "subtitleStyle")
         defaults.set(try? JSONEncoder().encode(gameAreas), forKey: "gameAreas")
     }

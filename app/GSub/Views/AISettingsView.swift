@@ -5,6 +5,7 @@ struct AISettingsView: View {
     @EnvironmentObject private var store: AppStore
     @State private var claudeKey = Keychain.get(AIProvider.claude.keychainAccount)
     @State private var openAIKey = Keychain.get(AIProvider.openai.keychainAccount)
+    @State private var elevenLabsKey = Keychain.get("elevenlabs")
     @State private var testing = false
     @State private var testResult: String?
 
@@ -40,6 +41,16 @@ struct AISettingsView: View {
                 Text("ChatGPT")
             } footer: {
                 Text(AIProvider.openai.keyHint + ". A kulcs nem azonos a ChatGPT-előfizetéssel, külön kell rá egyenleget feltölteni.")
+            }
+
+            Section {
+                SecureField("ElevenLabs API-kulcs", text: $elevenLabsKey)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .onChange(of: elevenLabsKey) { Keychain.set($0, for: "elevenlabs") }
+            } header: {
+                Text("ElevenLabs")
+            } footer: {
+                Text("A későbbi magyar hangos felolvasáshoz (szinkronhoz). A kulcsot az elevenlabs.io oldalon, a profilodnál, az API Keys résznél találod. Egyelőre csak eltárolja, még nem használja.")
             }
 
             Section {
