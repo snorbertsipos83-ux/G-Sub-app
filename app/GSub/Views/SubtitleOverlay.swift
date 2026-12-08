@@ -65,12 +65,17 @@ private struct ChannelLayer: View {
             let fontSize: CGFloat = place.font ?? fallback
             // Egyetlen doboz: pontosan ott, ahol az angol szöveg volt, legalább akkora, hogy letakarja,
             // és benne a magyar felirat.
+            // A doboz mérete és helye a szövegtől függetlenül is állítható.
+            let dw = CGFloat(style.boxWidthAdjust) * video.width, dh = CGFloat(style.boxHeightAdjust) * video.height
+            let minSize = place.cover.map { CGSize(width: max(0, $0.width + dw), height: max(0, $0.height + dh)) }
             ChannelBubble(channel: channel, color: hexColor(channel.area.color), fontSize: fontSize, style: style,
                           showEnglish: showEnglish, canRetranslate: canRetranslate,
-                          minSize: place.cover?.size, retranslate: retranslate)
+                          minSize: minSize, extraPad: minSize == nil ? CGSize(width: dw / 2, height: dh / 2) : .zero,
+                          retranslate: retranslate)
                 .onTapGesture { if !channel.handled.isEmpty { edit?() } }
-                .frame(width: place.frame.width, height: max(place.frame.maxY, 1), alignment: .bottom)
-                .offset(x: place.frame.minX, y: 0)
+                .frame(width: max(10, place.frame.width + dw), height: max(place.frame.maxY + dh / 2, 1), alignment: .bottom)
+                .offset(x: place.frame.minX - dw / 2 + CGFloat(style.boxOffsetX) * video.width,
+                        y: CGFloat(style.boxOffsetY) * video.height)
         }
     }
 
@@ -146,6 +151,8 @@ struct ChannelBubble: View {
     let canRetranslate: Bool
     /// Ekkora legyen legalább a doboz (hogy letakarja az angol szöveget).
     var minSize: CGSize? = nil
+    /// A dobozhoz adott plusz belső margó (ha nem az angolt takarja).
+    var extraPad: CGSize = .zero
     let retranslate: () -> Void
 
     private var textColor: Color { style.box == .white && style.backgroundOpacity > 0.3 ? .black : color }
@@ -182,6 +189,7 @@ struct ChannelBubble: View {
                 HStack(alignment: .center, spacing: 8) {
                     styled(channel.hungarian)
                         .font(.system(size: fontSize, weight: style.bold ? .semibold : .regular))
+                        .lineSpacing(max(0, CGFloat(style.lineSpacing - 1) * fontSize))
                         .foregroundColor(textColor)
                         .shadow(color: style.box == .white ? .clear : .black, radius: 1, y: 1)
                         .multilineTextAlignment(.center)
@@ -212,11 +220,12 @@ struct ChannelBubble: View {
                 Text(error).font(.caption2).foregroundStyle(.orange).multilineTextAlignment(.center)
             }
         }
-        .padding(.horizontal, max(3, fontSize * 0.4)).padding(.vertical, max(1, fontSize * 0.15))
+        .padding(.horizontal, max(0, max(3, fontSize * 0.4) * CGFloat(style.paddingScale) + extraPad.width))
+        .padding(.vertical, max(0, max(1, fontSize * 0.15) * CGFloat(style.paddingScale) + extraPad.height))
         .frame(minWidth: minSize?.width, minHeight: minSize?.height)
         // Ha az angolt takarja, a doboz nem lehet átlátszó, különben átüt alatta az eredeti szöveg.
         .background(boxColor.opacity(minSize == nil ? style.backgroundOpacity : max(style.backgroundOpacity, 0.92)),
-                    in: RoundedRectangle(cornerRadius: minSize == nil ? 6 : 3))
+                    in: RoundedRectangle(cornerRadius: CGFloat(style.cornerRadius)))
         .animation(.easeOut(duration: 0.12), value: channel.hungarian)
     }
 }

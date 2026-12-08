@@ -31,6 +31,9 @@ final class SubtitleState {
     float width = 0.75f;
     float horizontalPosition = 0.5f;
     boolean matchOriginal = true;
+    /** A doboz mérete/helye a szövegtől függetlenül (a kép méretéhez viszonyítva), belső margó, sarkok, sortávolság. */
+    float boxWidthAdjust = 0, boxHeightAdjust = 0, boxOffsetX = 0, boxOffsetY = 0;
+    float paddingScale = 1, cornerRadius = 4, lineSpacing = 1;
     final List<Item> items = new ArrayList<>();
 
     static SubtitleState parse(JSONObject json) {
@@ -46,6 +49,13 @@ final class SubtitleState {
             s.width = (float) st.optDouble("width", 0.75);
             s.horizontalPosition = (float) st.optDouble("horizontalPosition", 0.5);
             s.matchOriginal = st.optBoolean("matchOriginal", true);
+            s.boxWidthAdjust = (float) st.optDouble("boxWidthAdjust", 0);
+            s.boxHeightAdjust = (float) st.optDouble("boxHeightAdjust", 0);
+            s.boxOffsetX = (float) st.optDouble("boxOffsetX", 0);
+            s.boxOffsetY = (float) st.optDouble("boxOffsetY", 0);
+            s.paddingScale = (float) st.optDouble("paddingScale", 1);
+            s.cornerRadius = (float) st.optDouble("cornerRadius", 4);
+            s.lineSpacing = (float) st.optDouble("lineSpacing", 1);
         }
         JSONArray arr = json.optJSONArray("items");
         if (arr != null) {

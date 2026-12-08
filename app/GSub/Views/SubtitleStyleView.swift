@@ -58,15 +58,34 @@ struct SubtitleStyleView: View {
                 slider(store.style.matchOriginal ? "Betűméret (az eredetihez képest)" : "Betűméret", value: $store.style.fontScale, range: 0.0...4.0,
                        text: "\(Int((store.style.fontScale * 100).rounded()))%")
                 Stepper("Finomhangolás: \(Int((store.style.fontScale * 100).rounded()))%",
-                        value: $store.style.fontScale, in: 0.0...4.0, step: 0.02)
+                        value: $store.style.fontScale, in: 0.0...4.0, step: 0.01)
                 slider("Háttér sötétsége", value: $store.style.backgroundOpacity, range: 0...1,
                        text: "\(Int(store.style.backgroundOpacity * 100))%")
                 Picker("Doboz színe", selection: $store.style.box) {
                     ForEach(SubtitleStyle.Box.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                fine("Sortávolság", value: $store.style.lineSpacing, range: 1.0...2.0, step: 0.05, percent: true)
                 Toggle("Félkövér", isOn: $store.style.bold)
                 Toggle("Angol szöveg is látszódjon", isOn: $store.showEnglish)
+            }
+
+            Section {
+                fine("Szélesség", value: $store.style.boxWidthAdjust, range: -0.3...0.4, step: 0.005, signed: true)
+                fine("Magasság", value: $store.style.boxHeightAdjust, range: -0.15...0.2, step: 0.0025, signed: true)
+                fine("Eltolás jobbra / balra", value: $store.style.boxOffsetX, range: -0.15...0.15, step: 0.0025, signed: true)
+                fine("Eltolás le / fel", value: $store.style.boxOffsetY, range: -0.15...0.15, step: 0.0025, signed: true)
+                fine("Belső margó a szöveg körül", value: $store.style.paddingScale, range: 0...3, step: 0.05, percent: true)
+                fine("Sarkok kerekítése", value: $store.style.cornerRadius, range: 0...24, step: 1, unit: " pt")
+                Button("A doboz alapra állítása") {
+                    store.style.boxWidthAdjust = 0; store.style.boxHeightAdjust = 0
+                    store.style.boxOffsetX = 0; store.style.boxOffsetY = 0
+                    store.style.paddingScale = 1; store.style.cornerRadius = 4
+                }
+            } header: {
+                Text("A fekete doboz mérete és helye")
+            } footer: {
+                Text("A doboz a szövegtől függetlenül állítható: szélesebb/keskenyebb, magasabb/alacsonyabb, és el is tolható. A betűméretet fent, a „Betűméret” résznél állítod. A +/− gombokkal tizedszázalékonként is finomhangolhatsz; a százalék a játékkép szélességéhez/magasságához képest értendő.")
             }
 
             Section("Időzítés és párbeszéd") {
@@ -161,6 +180,25 @@ struct SubtitleStyleView: View {
             channel.lineHeight = Double(min(h, 0.036))
             channel.lineCount = 1
             return channel
+        }
+    }
+
+    /// Csúszka és +/− gomb együtt, a lehető legfinomabb állításhoz.
+    private func fine(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, step: Double,
+                      signed: Bool = false, percent: Bool = false, unit: String = "") -> some View {
+        let v = value.wrappedValue
+        let text: String
+        if percent { text = "\(Int((v * 100).rounded()))%" }
+        else if !unit.isEmpty { text = "\(Int(v.rounded()))\(unit)" }
+        else { text = String(format: signed ? "%+.2f%%" : "%.2f%%", v * 100) }
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text(text).foregroundStyle(.secondary).monospacedDigit()
+                Stepper("", value: value, in: range, step: step).labelsHidden()
+            }
+            Slider(value: value, in: range)
         }
     }
 

@@ -53,6 +53,16 @@ struct SubtitleStyle: Codable, Equatable {
     var speakerColors = false
     /// A magyar szöveg mérete az eredeti angol felirathoz igazodik (betűméret és doboz), a betűméret-csúszka ehhez képest nagyít vagy kicsinyít.
     var matchOriginal = true
+    /// A doboz (háttér) mérete és helye a szövegtől függetlenül, a kép méretéhez viszonyítva.
+    var boxWidthAdjust = 0.0
+    var boxHeightAdjust = 0.0
+    var boxOffsetX = 0.0
+    var boxOffsetY = 0.0
+    /// Belső margó a szöveg körül (1 = alap) és a sarkok kerekítése (pont).
+    var paddingScale = 1.0
+    var cornerRadius = 4.0
+    /// Sortávolság (1 = alap).
+    var lineSpacing = 1.0
 
     init() {}
 
@@ -72,6 +82,13 @@ struct SubtitleStyle: Codable, Equatable {
         showPrevious = (try? c.decode(Bool.self, forKey: .showPrevious)) ?? d.showPrevious
         speakerColors = (try? c.decode(Bool.self, forKey: .speakerColors)) ?? d.speakerColors
         matchOriginal = (try? c.decode(Bool.self, forKey: .matchOriginal)) ?? d.matchOriginal
+        boxWidthAdjust = (try? c.decode(Double.self, forKey: .boxWidthAdjust)) ?? d.boxWidthAdjust
+        boxHeightAdjust = (try? c.decode(Double.self, forKey: .boxHeightAdjust)) ?? d.boxHeightAdjust
+        boxOffsetX = (try? c.decode(Double.self, forKey: .boxOffsetX)) ?? d.boxOffsetX
+        boxOffsetY = (try? c.decode(Double.self, forKey: .boxOffsetY)) ?? d.boxOffsetY
+        paddingScale = (try? c.decode(Double.self, forKey: .paddingScale)) ?? d.paddingScale
+        cornerRadius = (try? c.decode(Double.self, forKey: .cornerRadius)) ?? d.cornerRadius
+        lineSpacing = (try? c.decode(Double.self, forKey: .lineSpacing)) ?? d.lineSpacing
     }
 }
 

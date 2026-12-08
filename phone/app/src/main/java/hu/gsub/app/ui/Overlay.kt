@@ -127,10 +127,15 @@ private fun ChannelLayer(ch: SubtitleChannel, video: Rect, style: SubtitleStyle,
         bottom = minOf(c.bottom, video.bottom)
         if (!showEnglish) cover = c
     }
+    // A doboz mérete és helye a szövegtől függetlenül is állítható.
+    val dw = (style.boxWidthAdjust * vw).toFloat(); val dh = (style.boxHeightAdjust * vh).toFloat()
+    val c2 = cover
     with(density) {
-        Box(Modifier.offset(left.toDp(), 0.dp).width(width.toDp()).height(maxOf(bottom, 1f).toDp()), contentAlignment = Alignment.BottomCenter) {
+        Box(Modifier.offset((left - dw / 2 + (style.boxOffsetX * vw).toFloat()).toDp(), (style.boxOffsetY * vh).toFloat().toDp())
+            .width(maxOf(10f, width + dw).toDp()).height(maxOf(bottom + dh / 2, 1f).toDp()), contentAlignment = Alignment.BottomCenter) {
             Bubble(ch, hexColor(ch.area.color), fontPx, style, showEnglish, canRetranslate,
-                cover?.let { it.width.toDp() to it.height.toDp() },
+                c2?.let { maxOf(0f, it.width + dw).toDp() to maxOf(0f, it.height + dh).toDp() },
+                if (c2 == null) (dw / 2).toDp() to (dh / 2).toDp() else 0.dp to 0.dp,
                 if (edit != null && ch.handled.isNotEmpty()) ({ edit(ch) }) else null) { retranslate(ch) }
         }
     }
@@ -151,19 +156,19 @@ private fun styled(line: String, on: Boolean, original: String? = null): Annotat
 
 @Composable
 fun Bubble(ch: SubtitleChannel, color: Color, fontPx: Float, style: SubtitleStyle, showEnglish: Boolean, canRetranslate: Boolean,
-           minSize: Pair<Dp, Dp>?, onTap: (() -> Unit)?, retranslate: () -> Unit) {
+           minSize: Pair<Dp, Dp>?, extraPad: Pair<Dp, Dp>, onTap: (() -> Unit)?, retranslate: () -> Unit) {
     val density = LocalDensity.current
     val fs = with(density) { fontPx.toSp() }
     val textColor = if (style.box == BoxColor.WHITE && style.backgroundOpacity > 0.3) Color.Black else color
     val boxColor = when (style.box) { BoxColor.BLACK -> Color.Black; BoxColor.GRAY -> Color(0xFF4D4D4D); BoxColor.WHITE -> Color.White }
     val opacity = if (minSize == null) style.backgroundOpacity else maxOf(style.backgroundOpacity, 0.92)
     val shadow = if (style.box == BoxColor.WHITE) null else Shadow(Color.Black, androidx.compose.ui.geometry.Offset(0f, 1.5f), 2f)
-    val padH = with(density) { maxOf(3f, fontPx * 0.4f).toDp() }
-    val padV = with(density) { maxOf(1f, fontPx * 0.15f).toDp() }
+    val padH = with(density) { maxOf(0f, maxOf(3f, fontPx * 0.4f) * style.paddingScale.toFloat() + extraPad.first.toPx()).toDp() }
+    val padV = with(density) { maxOf(0f, maxOf(1f, fontPx * 0.15f) * style.paddingScale.toFloat() + extraPad.second.toPx()).toDp() }
     Column(
         Modifier
             .defaultMinSize(minSize?.first ?: Dp.Unspecified, minSize?.second ?: Dp.Unspecified)
-            .background(boxColor.copy(alpha = opacity.toFloat()), RoundedCornerShape(if (minSize == null) 6.dp else 3.dp))
+            .background(boxColor.copy(alpha = opacity.toFloat()), RoundedCornerShape(style.cornerRadius.toFloat().dp))
             .let { if (onTap != null) it.clickable(onClick = onTap) else it }
             .padding(horizontal = padH, vertical = padV),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
@@ -173,7 +178,7 @@ fun Bubble(ch: SubtitleChannel, color: Color, fontPx: Float, style: SubtitleStyl
         }
         if (ch.hungarian.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(styled(ch.hungarian, style.speakerColors, ch.speakerColor), color = textColor, fontSize = fs, lineHeight = fs * 1.18f,
+                Text(styled(ch.hungarian, style.speakerColors, ch.speakerColor), color = textColor, fontSize = fs, lineHeight = fs * (1.18f + (style.lineSpacing.toFloat() - 1f)),
                     fontWeight = if (style.bold) FontWeight.SemiBold else FontWeight.Normal, textAlign = TextAlign.Center,
                     style = TextStyle(shadow = shadow), modifier = Modifier.weight(1f, fill = false))
                 if (canRetranslate) {

@@ -170,6 +170,9 @@ final class TVLink: ObservableObject {
                 "width": style.width,
                 "horizontalPosition": style.horizontalPosition,
                 "matchOriginal": style.matchOriginal,
+                "boxWidthAdjust": style.boxWidthAdjust, "boxHeightAdjust": style.boxHeightAdjust,
+                "boxOffsetX": style.boxOffsetX, "boxOffsetY": style.boxOffsetY,
+                "paddingScale": style.paddingScale, "cornerRadius": style.cornerRadius, "lineSpacing": style.lineSpacing,
             ],
             "items": items,
         ]

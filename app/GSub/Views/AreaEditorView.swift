@@ -69,17 +69,34 @@ struct AreaEditorView: View {
                 // A nem kijelölt területek alul, a kijelölt felül, hogy könnyű legyen megfogni.
                 ForEach($areas) { $area in
                     if area.enabled && area.id != selected {
-                        AreaBox(area: $area, video: video, selected: false, preview: preview?(area.id) ?? "") {
+                        AreaBox(area: $area, video: video, selected: false, preview: preview?(area.id) ?? "",
+                                duplicate: { duplicate(area.id) }) {
                             selected = area.id
                         }
                     }
                 }
                 if let i = selectedIndex, areas[i].enabled {
-                    AreaBox(area: $areas[i], video: video, selected: true, preview: preview?(areas[i].id) ?? "") {}
+                    AreaBox(area: $areas[i], video: video, selected: true, preview: preview?(areas[i].id) ?? "",
+                            duplicate: { duplicate(areas[i].id) }) {}
                 }
             }
             .clipped()
         }
+    }
+
+    /// Másolat a területről (ugyanaz a fajta, méret és szín), közvetlenül alatta vagy fölötte, hogy máshová húzható legyen.
+    private func duplicate(_ id: UUID) {
+        guard let i = areas.firstIndex(where: { $0.id == id }) else { return }
+        let source = areas[i]
+        var copy = ReadArea(name: source.name + " (másolat)", kind: source.kind, region: source.region, enabled: true, follow: false)
+        copy.color = source.color
+        var r = source.region
+        let below = r.y + r.height * 2 + 0.01 <= 1
+        r.y = below ? r.y + r.height + 0.01 : max(0, r.y - r.height - 0.01)
+        if !below && r.y == 0 { r.x = min(1 - r.width, r.x + 0.05) }
+        copy.region = r.clamped
+        areas.append(copy)
+        selected = copy.id
     }
 
     private func refreshImage() async {
@@ -124,6 +141,11 @@ struct AreaEditorView: View {
                             .disabled(detecting)
                         }
                         if let note { Text(note).font(.footnote).foregroundStyle(.secondary) }
+                        Button {
+                            duplicate(areas[i].id)
+                        } label: {
+                            Label("Terület duplikálása", systemImage: "plus.square.on.square")
+                        }
                         Button("Terület törlése", role: .destructive) { confirmDelete = true }
                     }
                 }
@@ -223,6 +245,7 @@ private struct AreaBox: View {
     let video: CGRect
     let selected: Bool
     let preview: String
+    var duplicate: (() -> Void)? = nil
     let select: () -> Void
     @State private var start: ScreenRegion?
 
@@ -237,6 +260,10 @@ private struct AreaBox: View {
                 .background(color.opacity(selected ? 0.18 : 0.08))
                 .contentShape(Rectangle())
                 .onTapGesture(perform: select)
+                // Nyomva tartva: duplikálás (máshová is be lehet tenni ugyanilyen területet).
+                .contextMenu {
+                    Button { duplicate?() } label: { Label("Duplikálás", systemImage: "plus.square.on.square") }
+                }
                 .gesture(DragGesture()
                     .onChanged { value in
                         let base = start ?? area.region

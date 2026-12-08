@@ -89,7 +89,8 @@ final class OverlayView extends View {
                 textPaint.setTextSize(fontPx);
                 textPaint.setShadowLayer(whiteBox ? 0 : fontPx * 0.06f, 0, fontPx * 0.04f, 0xff000000);
             }
-            float padX = Math.max(3f, fontPx * 0.4f), padY = Math.max(1f, fontPx * 0.15f);
+            float dw = s.boxWidthAdjust * W, dh = s.boxHeightAdjust * H;
+            float padX = Math.max(3f, fontPx * 0.4f) * s.paddingScale, padY = Math.max(1f, fontPx * 0.15f) * s.paddingScale;
             if (fitted) {
                 maxWidth = Math.min(Math.max(cover.width(), Math.min(cover.width() * 1.25f, it.aw * W)), W);
                 centerX = cover.centerX();
@@ -107,21 +108,28 @@ final class OverlayView extends View {
                 bottom = cover.bottom;
             }
 
+            if (cover == null) { padX = Math.max(0, padX + dw / 2); padY = Math.max(0, padY + dh / 2); }
             int textWidth = (int) Math.max(10, maxWidth - padX * 2);
             StaticLayout layout = StaticLayout.Builder
                     .obtain(styled(it), 0, it.text.length(), textPaint, textWidth)
                     .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                    .setLineSpacing(Math.max(0, (s.lineSpacing - 1) * fontPx), 1f)
                     .build();
             float lineMax = 0;
             for (int i = 0; i < layout.getLineCount(); i++) lineMax = Math.max(lineMax, layout.getLineWidth(i));
             float boxW = lineMax + padX * 2, boxH = layout.getHeight() + padY * 2;
-            if (cover != null) { boxW = Math.max(boxW, cover.width()); boxH = Math.max(boxH, cover.height()); }
-            float left = Math.min(Math.max(centerX - boxW / 2, 0), W - boxW);
+            if (cover != null) {
+                boxW = Math.max(boxW, Math.max(0, cover.width() + dw));
+                boxH = Math.max(boxH, Math.max(0, cover.height() + dh));
+                bottom += dh / 2;
+            }
+            float left = Math.min(Math.max(centerX - boxW / 2, 0), W - boxW) + s.boxOffsetX * W;
+            bottom += s.boxOffsetY * H;
             RectF box = new RectF(left, bottom - boxH, left + boxW, bottom);
 
             float opacity = cover != null ? Math.max(s.backgroundOpacity, 0.92f) : s.backgroundOpacity;
             boxPaint.setColor(((int) (opacity * 255) << 24) | boxColor);
-            float radius = cover != null ? fontPx * 0.15f : fontPx * 0.3f;
+            float radius = s.cornerRadius * H / 390f;
             canvas.drawRoundRect(box, radius, radius, boxPaint);
 
             canvas.save();

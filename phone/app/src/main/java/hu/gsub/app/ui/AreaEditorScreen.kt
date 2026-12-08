@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CenterFocusWeak
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -96,13 +98,15 @@ private fun Canvas(image: Bitmap?, selected: String?, preview: ((String) -> Stri
         } else Text("Még nincs elmentett játékkép. Kapcsolódj egyszer a PS5-höz, és itt is látszani fog.", color = Color(0xB3FFFFFF),
             fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center).padding(16.dp))
         // A nem kijelölt területek alul, a kijelölt felül, hogy könnyű legyen megfogni.
-        areas.filter { it.enabled && it.id != selected }.forEach { a -> AreaBox(a, v, false, "", { select(a.id) }, update) }
-        areas.firstOrNull { it.id == selected && it.enabled }?.let { a -> AreaBox(a, v, true, preview?.invoke(a.id) ?: "", {}, update) }
+        areas.filter { it.enabled && it.id != selected }.forEach { a -> AreaBox(a, v, false, "", { select(a.id) }, update) { duplicateArea(a.id)?.let(select) } }
+        areas.firstOrNull { it.id == selected && it.enabled }?.let { a -> AreaBox(a, v, true, preview?.invoke(a.id) ?: "", {}, update) { duplicateArea(a.id)?.let(select) } }
     }
 }
 
 @Composable
-private fun AreaBox(area: ReadArea, v: androidx.compose.ui.geometry.Rect, selected: Boolean, preview: String, select: () -> Unit, update: (ReadArea) -> Unit) {
+private fun AreaBox(area: ReadArea, v: androidx.compose.ui.geometry.Rect, selected: Boolean, preview: String, select: () -> Unit,
+                    update: (ReadArea) -> Unit, duplicate: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
     val density = LocalDensity.current
     val r = area.region.clamped
     val color = hexColor(area.color)
@@ -121,8 +125,14 @@ private fun AreaBox(area: ReadArea, v: androidx.compose.ui.geometry.Rect, select
                             val c = current
                             update(c.copy(follow = false, region = c.region.copy(x = c.region.x + drag.x / v.width, y = c.region.y + drag.y / v.height).clamped))
                         }
-                    } else m.clickable(onClick = select)
-                })
+                    } else m.pointerInput(area.id) { detectTapGestures(onTap = { select() }, onLongPress = { menu = true }) }
+                }
+                // Nyomva tartva: duplikálás (máshová is be lehet tenni ugyanilyen területet).
+                .let { m -> if (selected) m.pointerInput(area.id, "long") { detectTapGestures(onLongPress = { menu = true }) } else m })
+            DropdownMenu(menu, { menu = false }) {
+                DropdownMenuItem(text = { Text("Duplikálás") }, leadingIcon = { Icon(Icons.Filled.ContentCopy, null) },
+                    onClick = { menu = false; duplicate() })
+            }
             Text(area.name, color = Color.Black, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                 modifier = Modifier.background(color).padding(horizontal = 4.dp))
             if (selected && preview.isNotEmpty()) Text(preview, color = Color.White, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -198,6 +208,7 @@ private fun Panel(selectedId: String?, select: (String?) -> Unit, detect: (suspe
                 }
             }
             note?.let { TextRow(it, GColors.secondary, 13) }
+            ActionRow("Terület duplikálása", Icons.Filled.ContentCopy) { select(duplicateArea(sel.id)) }
             ActionRow("Terület törlése", color = GColors.red) { confirmDelete = true }
         }
         section("Területek", "Koppints egy területre a képen vagy a listában. Húzással mozgatod, a sarkánál méretezed; a csúszkákkal pontosan beállíthatod. Minél szorosabb a terület, annál gyorsabb és pontosabb a felismerés.") {
@@ -238,3 +249,16 @@ private fun Panel(selectedId: String?, select: (String?) -> Unit, detect: (suspe
 @Composable
 private fun fine(title: String, value: Double, min: Float, set: (Double) -> Unit) =
     SliderRow(title, value.toFloat(), min..1f, "%.1f%%".format(value * 100)) { set(it.toDouble()) }
+
+/** Másolat a területről (ugyanaz a fajta, méret és szín), közvetlenül alatta vagy fölötte, hogy máshová húzható legyen. Az új azonosítóját adja vissza. */
+fun duplicateArea(id: String): String? {
+    val store = App.store
+    val src = store.areas.firstOrNull { it.id == id } ?: return null
+    val r = src.region
+    val below = r.y + r.height * 2 + 0.01 <= 1
+    var region = r.copy(y = if (below) r.y + r.height + 0.01 else maxOf(0.0, r.y - r.height - 0.01))
+    if (!below && region.y == 0.0) region = region.copy(x = minOf(1 - r.width, r.x + 0.05))
+    val copy = src.copy(id = hu.gsub.app.core.newId(), name = src.name + " (másolat)", enabled = true, follow = false, region = region.clamped)
+    store.updateAreas(store.areas + copy)
+    return copy.id
+}
