@@ -63,8 +63,10 @@ struct TVSettingsView: View {
             }
 
             Section {
-                Button("Próbafelirat a tévén (5 másodperc)") { tv.sendTest(style: store.style, areas: store.areas) }
-                    .disabled(tv.status != .connected)
+                Button(tv.testRunning ? "Próbafelirat leállítása" : "Próbafelirat a tévén (1 perc)") {
+                    if tv.testRunning { tv.stopTest() } else { tv.sendTest(style: store.style, areas: store.areas) }
+                }
+                .disabled(tv.status != .connected)
             }
         }
         .navigationTitle("Tévé")

@@ -61,7 +61,7 @@ public final class MainActivity extends Activity {
             }
         });
         root.addView(permissionButton);
-        root.addView(button("Próbafelirat 5 másodpercre", this::showTest));
+        root.addView(button("Próbafelirat 1 percre", this::showTest));
         root.addView(text("A G-Sub TV a háttérben fut, és a tévé bekapcsolásakor magától elindul. Most átválthatsz a PS5 bemenetére.", 14, false));
         root.addView(text("Szabad szoftver (AGPL-3.0) · forráskód: github.com/snorbertsipos83-ux/G-Sub-app", 12, false));
 
@@ -119,7 +119,7 @@ public final class MainActivity extends Activity {
         b.ax = 0.2f; b.ay = 0.94f; b.aw = 0.6f; b.ah = 0.055f;
         s.items.add(b);
         TestBus.post(s);
-        status.postDelayed(() -> TestBus.post(new SubtitleState()), 5000);
+        status.postDelayed(() -> TestBus.post(new SubtitleState()), 60000);
     }
 
     private TextView text(String value, float size, boolean bold) {

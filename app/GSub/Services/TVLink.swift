@@ -183,8 +183,34 @@ final class TVLink: ObservableObject {
         sendRaw(["type": "clear"])
     }
 
-    /// Próbafelirat a tévén néhány másodpercre.
+    /// Meddig látszik még a próbafelirat (közben a beállítások változása azonnal frissíti).
+    @Published private(set) var testRunning = false
+    private var testTask: Task<Void, Never>?
+
+    /// Próbafelirat a tévén egy percre.
     func sendTest(style: SubtitleStyle, areas: [ReadArea]) {
+        showTest(style: style, areas: areas)
+        testRunning = true
+        testTask?.cancel()
+        testTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 60_000_000_000)
+            guard !Task.isCancelled else { return }
+            self?.stopTest()
+        }
+    }
+
+    /// Ha fut a próba, a módosított beállításokkal azonnal újrarajzolja.
+    func refreshTest(style: SubtitleStyle, areas: [ReadArea]) {
+        if testRunning { showTest(style: style, areas: areas) }
+    }
+
+    func stopTest() {
+        testTask?.cancel()
+        testRunning = false
+        clear()
+    }
+
+    private func showTest(style: SubtitleStyle, areas: [ReadArea]) {
         var items: [[String: Any]] = []
         for area in areas where area.enabled {
             let sample: String
@@ -198,10 +224,6 @@ final class TVLink: ObservableObject {
             items.append(Self.item(text: sample, area: area, box: nil))
         }
         send(items: items, style: style)
-        Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 5_000_000_000)
-            self?.clear()
-        }
     }
 
     static func item(text: String, area: ReadArea, box: CGRect?) -> [String: Any] {

@@ -82,9 +82,11 @@ struct SubtitleStyleView: View {
 
             if tv.status == .connected {
                 Section {
-                    Button("Kipróbálás a tévén (5 másodperc)") { tv.sendTest(style: store.style, areas: store.areas) }
+                    Button(tv.testRunning ? "Próbafelirat leállítása" : "Kipróbálás a tévén (1 perc)") {
+                        if tv.testRunning { tv.stopTest() } else { tv.sendTest(style: store.style, areas: store.areas) }
+                    }
                 } footer: {
-                    Text("Játék közben minden változtatás azonnal a tévén is megjelenik.")
+                    Text("Amíg a próbafelirat kint van, minden változtatás azonnal látszik a tévén. Játék közben is így van.")
                 }
             }
 
@@ -95,6 +97,8 @@ struct SubtitleStyleView: View {
             }
         }
         .navigationTitle("Felirat megjelenése")
+        .onChange(of: store.style) { tv.refreshTest(style: $0, areas: store.areas) }
+        .onChange(of: store.areas) { tv.refreshTest(style: store.style, areas: $0) }
         .task {
             guard let liveImage else { return }
             while !Task.isCancelled {
