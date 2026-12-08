@@ -41,6 +41,10 @@ class AppStore(context: Context) {
     var tvHost by mutableStateOf(""); private set
     var tvServiceName by mutableStateOf(""); private set
     var tvCode by mutableStateOf(""); private set
+    var voiceEnabled by mutableStateOf(false); private set
+    var voiceId by mutableStateOf(""); private set
+    var voiceList by mutableStateOf<List<VoiceInfo>>(emptyList()); private set
+    var voicePerSpeaker by mutableStateOf(true); private set
 
     init {
         prefs.getString("psnAccountId", null)?.let { b ->
@@ -60,6 +64,10 @@ class AppStore(context: Context) {
         tvHost = prefs.getString("tvHost", "") ?: ""
         tvServiceName = prefs.getString("tvServiceName", "") ?: ""
         tvCode = prefs.getString("tvCode", "") ?: ""
+        voiceEnabled = prefs.getBoolean("voiceEnabled", false)
+        voiceId = prefs.getString("voiceId", "") ?: ""
+        voicePerSpeaker = prefs.getBoolean("voicePerSpeaker", true)
+        decode<List<VoiceInfo>>("voiceList")?.let { voiceList = it }
         decode<List<ReadArea>>("readAreas")?.takeIf { it.isNotEmpty() }?.let { areas = it }
         decode<Map<String, List<ReadArea>>>("gameAreas")?.let { gameAreas = it }
         decode<SubtitleStyle>("subtitleStyle")?.let { style = it }
@@ -125,6 +133,10 @@ class AppStore(context: Context) {
         tvEnabled = enabled; tvHost = host; tvServiceName = service; tvCode = code; save()
     }
 
+    fun updateVoice(enabled: Boolean = voiceEnabled, id: String = voiceId, list: List<VoiceInfo> = voiceList, perSpeaker: Boolean = voicePerSpeaker) {
+        voiceEnabled = enabled; voiceId = id; voiceList = list; voicePerSpeaker = perSpeaker; save()
+    }
+
     // API-kulcsok (titkosítva, csak ezen a telefonon)
     fun key(name: String): String = secrets.getString(name, "") ?: ""
     fun setKey(name: String, value: String) { secrets.edit().putString(name, value.trim()).apply() }
@@ -151,6 +163,10 @@ class AppStore(context: Context) {
             .putString("tvHost", tvHost)
             .putString("tvServiceName", tvServiceName)
             .putString("tvCode", tvCode)
+            .putBoolean("voiceEnabled", voiceEnabled)
+            .putString("voiceId", voiceId)
+            .putBoolean("voicePerSpeaker", voicePerSpeaker)
+            .putString("voiceList", GSubJson.encodeToString(voiceList))
             .putString("subtitleStyle", GSubJson.encodeToString(style))
             .putString("gameAreas", GSubJson.encodeToString(gameAreas))
             .apply()

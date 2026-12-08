@@ -1,0 +1,155 @@
+import Foundation
+import AVFoundation
+import CryptoKit
+
+/// Egy ElevenLabs-hang.
+struct VoiceInfo: Codable, Hashable, Identifiable {
+    var id: String
+    var name: String
+}
+
+/// Magyar hangos felolvasás (szinkron) az ElevenLabs szolgáltatással.
+/// A már egyszer felolvasott mondatokat elmenti, így azok ismétlésnél nem kerülnek újra pénzbe.
+final class Narrator: NSObject, AVAudioPlayerDelegate {
+    private let apiKey: String
+    private let voice: String
+    private let voices: [String]
+    private let perSpeaker: Bool
+    private var player: AVAudioPlayer?
+    private var pending: (text: String, voice: String)?
+    private var busy = false
+    private var lastSpoken = ""
+
+    init(apiKey: String, voice: String, voices: [String], perSpeaker: Bool) {
+        self.apiKey = apiKey
+        self.voice = voice
+        self.voices = voices
+        self.perSpeaker = perSpeaker
+    }
+
+    /// A mondat felolvasása. Ha épp beszél, a legújabb mondat vár a sorára (a régebbiek kimaradnak, hogy ne csússzon el).
+    func speak(_ line: String) {
+        let (speaker, rest) = TextMatch.splitSpeaker(line)
+        let text = rest.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.count >= 2, text != lastSpoken else { return }
+        lastSpoken = text
+        let chosen = voiceFor(speaker: speaker)
+        guard !chosen.isEmpty else { return }
+        if busy || player?.isPlaying == true { pending = (text, chosen); return }
+        play(text, voice: chosen)
+    }
+
+    func stop() {
+        pending = nil
+        player?.stop()
+        player = nil
+    }
+
+    private func voiceFor(speaker: String) -> String {
+        let name = speaker.replacingOccurrences(of: ":", with: "").trimmingCharacters(in: .whitespaces).lowercased()
+        guard perSpeaker, !name.isEmpty, voices.count > 1 else { return voice }
+        // Ugyanaz a szereplő mindig ugyanazt a hangot kapja.
+        var hash: UInt32 = 5381
+        for b in name.utf8 { hash = (hash &* 33) &+ UInt32(b) }
+        return voices[Int(hash % UInt32(voices.count))]
+    }
+
+    private func play(_ text: String, voice: String) {
+        busy = true
+        Task { [weak self] in
+            guard let self else { return }
+            let data = try? await Self.audio(text: text, voice: voice, apiKey: self.apiKey)
+            await MainActor.run {
+                self.busy = false
+                if let data, let player = try? AVAudioPlayer(data: data) {
+                    let session = AVAudioSession.sharedInstance()
+                    if session.category != .playback { try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers]) }
+                    try? session.setActive(true)
+                    player.delegate = self
+                    player.play()
+                    self.player = player
+                } else {
+                    self.next()
+                }
+            }
+        }
+    }
+
+    private func next() {
+        guard let p = pending else { return }
+        pending = nil
+        play(p.text, voice: p.voice)
+    }
+
+    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        DispatchQueue.main.async { self.next() }
+    }
+
+    // MARK: - ElevenLabs
+
+    private static var cacheFolder: URL {
+        let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Felolvasas")
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    static func audio(text: String, voice: String, apiKey: String) async throws -> Data {
+        let digest = SHA256.hash(data: Data((voice + "|" + text).utf8)).map { String(format: "%02x", $0) }.joined()
+        let file = cacheFolder.appendingPathComponent(digest + ".mp3")
+        if let cached = try? Data(contentsOf: file), !cached.isEmpty { return cached }
+        var request = URLRequest(url: URL(string: "https://api.elevenlabs.io/v1/text-to-speech/\(voice)?output_format=mp3_44100_128")!)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 30
+        request.setValue(apiKey, forHTTPHeaderField: "xi-api-key")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("audio/mpeg", forHTTPHeaderField: "Accept")
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "text": text, "model_id": "eleven_flash_v2_5", "language_code": "hu",
+        ])
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard code == 200, !data.isEmpty else { throw NarratorError.http(code, String(data: data, encoding: .utf8) ?? "") }
+        try? data.write(to: file)
+        return data
+    }
+
+    static func voices(apiKey: String) async throws -> [VoiceInfo] {
+        var request = URLRequest(url: URL(string: "https://api.elevenlabs.io/v1/voices")!)
+        request.setValue(apiKey, forHTTPHeaderField: "xi-api-key")
+        request.timeoutInterval = 20
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard code == 200 else { throw NarratorError.http(code, String(data: data, encoding: .utf8) ?? "") }
+        let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let list = (json?["voices"] as? [[String: Any]]) ?? []
+        return list.compactMap { v in
+            guard let id = v["voice_id"] as? String, let name = v["name"] as? String else { return nil }
+            return VoiceInfo(id: id, name: name)
+        }
+    }
+
+    /// Egy kis próba-felolvasás a beállításoknál.
+    private static var testPlayer: AVAudioPlayer?
+    static func test(apiKey: String, voice: String) async throws {
+        let data = try await audio(text: "Szia! Így fognak szólni a magyar feliratok játék közben.", voice: voice, apiKey: apiKey)
+        await MainActor.run {
+            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            try? AVAudioSession.sharedInstance().setActive(true)
+            testPlayer = try? AVAudioPlayer(data: data)
+            testPlayer?.play()
+        }
+    }
+}
+
+enum NarratorError: LocalizedError {
+    case http(Int, String)
+    var errorDescription: String? {
+        switch self {
+        case .http(401, _): return "Érvénytelen ElevenLabs API-kulcs."
+        case .http(let code, let body):
+            if body.contains("quota") || body.contains("credits") { return "Elfogyott az ElevenLabs keret (kredit)." }
+            if code == 0 { return "Nincs kapcsolat az ElevenLabs szerverével." }
+            return "Az ElevenLabs hibát jelzett (HTTP \(code)). \(body.prefix(140))"
+        }
+    }
+}

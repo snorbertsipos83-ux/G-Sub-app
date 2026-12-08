@@ -4,6 +4,7 @@ import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -13,6 +14,8 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -72,6 +75,11 @@ fun AISettingsScreen(back: () -> Unit) {
     var claudeKey by remember { mutableStateOf(store.key(AIProvider.CLAUDE.keyName)) }
     var openAIKey by remember { mutableStateOf(store.key(AIProvider.OPENAI.keyName)) }
     var elevenKey by remember { mutableStateOf(store.key("elevenlabs")) }
+    var voiceLoading by remember { mutableStateOf(false) }
+    var voiceTesting by remember { mutableStateOf(false) }
+    var voiceMessage by remember { mutableStateOf<String?>(null) }
+    var voiceMenu by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     var testing by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     GScreen("Fordítás", back) {
@@ -87,8 +95,38 @@ fun AISettingsScreen(back: () -> Unit) {
             GField(openAIKey, { openAIKey = it; store.setKey(AIProvider.OPENAI.keyName, it) }, "OpenAI API-kulcs (sk-…)", secret = true)
             GField(store.openAIModel, { store.updateAI(openAI = it.trim()) }, "Modell")
         }
-        section("ElevenLabs", "A későbbi magyar hangos felolvasáshoz (szinkronhoz). A kulcsot az elevenlabs.io oldalon, a profilodnál, az API Keys résznél találod. Egyelőre csak eltárolja, még nem használja.") {
+        section("Magyar hang (ElevenLabs)", "Játék közben a párbeszéd magyar fordítását felolvassa a telefon (vagy a hozzá kapcsolt fülhallgató/hangszóró). A kulcsot az elevenlabs.io oldalon, a profilodnál, az API Keys résznél találod. A felolvasás az ElevenLabs-kreditjeidből megy; a már egyszer felolvasott mondatokat a telefon elmenti, azok ismétlésnél ingyenesek.") {
             GField(elevenKey, { elevenKey = it; store.setKey("elevenlabs", it) }, "ElevenLabs API-kulcs", secret = true)
+            ToggleRow("Magyar felolvasás játék közben", store.voiceEnabled) { store.updateVoice(enabled = it) }
+            ActionRow(if (voiceLoading) "Betöltés…" else if (store.voiceList.isEmpty()) "Hangok betöltése" else "Hangok frissítése (${store.voiceList.size})",
+                enabled = elevenKey.isNotEmpty() && !voiceLoading) {
+                voiceLoading = true; voiceMessage = null
+                scope.launch {
+                    voiceMessage = try {
+                        val list = hu.gsub.app.core.Narrator.voices(elevenKey.trim())
+                        store.updateVoice(list = list, id = if (list.any { it.id == store.voiceId }) store.voiceId else list.firstOrNull()?.id ?: "")
+                        if (list.isEmpty()) "Nem találtam hangot a fiókodban." else "${list.size} hang betöltve."
+                    } catch (e: Exception) { e.message }
+                    voiceLoading = false
+                }
+            }
+            if (store.voiceList.isNotEmpty()) {
+                Box {
+                    NavRow("Hang", store.voiceList.firstOrNull { it.id == store.voiceId }?.name ?: "Válassz") { voiceMenu = true }
+                    DropdownMenu(voiceMenu, { voiceMenu = false }) {
+                        store.voiceList.forEach { v -> DropdownMenuItem(text = { Text(v.name) }, onClick = { store.updateVoice(id = v.id); voiceMenu = false }) }
+                    }
+                }
+                ToggleRow("Szereplőnként más-más hang", store.voicePerSpeaker) { store.updateVoice(perSpeaker = it) }
+                ActionRow(if (voiceTesting) "Felolvasás…" else "Hang kipróbálása", enabled = store.voiceId.isNotEmpty() && !voiceTesting) {
+                    voiceTesting = true; voiceMessage = null
+                    scope.launch {
+                        try { hu.gsub.app.core.Narrator.test(context, elevenKey.trim(), store.voiceId) } catch (e: Exception) { voiceMessage = e.message }
+                        voiceTesting = false
+                    }
+                }
+            }
+            voiceMessage?.let { TextRow(it, GColors.secondary, 13) }
         }
         section(footer = "A kulcsok csak ezen a telefonon, titkosítva tárolódnak. A fordítónak csak a felirat szövege és a játék neve megy el.") {
             RowItem(if (testing) null else ({

@@ -61,6 +61,8 @@ final class StreamController: ObservableObject {
     var followPaused = false
     /// Jelzi a felületnek, ha az automatikus követés áthelyezett egy területet.
     var onAreaMoved: ((ReadArea) -> Void)?
+    /// Magyar hangos felolvasás (ha be van kapcsolva).
+    var narrator: Narrator?
     private var nextTrack = Date.distantPast
     private var pendingDetection: [UUID: ScreenRegion] = [:]
     private var nextSnapshot = Date.distantPast
@@ -241,6 +243,7 @@ final class StreamController: ObservableObject {
     }
 
     func stop() {
+        narrator?.stop()
         readerTask?.cancel()
         readerTask = nil
         if let stream {
@@ -407,6 +410,7 @@ final class StreamController: ObservableObject {
         let hu = TextMatch.fillButtons(entry.hu, from: text)
         let line = (!speaker.isEmpty && !hu.hasPrefix(speaker)) ? speaker + hu : hu
         if !channel.hungarian.isEmpty, channel.hungarian != line { channel.previous = channel.hungarian }
+        if channel.kind == .dialogue, channel.hungarian != line { narrator?.speak(line) }
         channel.hungarian = line
         channel.source = entry.source
         if history.last?.en != text {

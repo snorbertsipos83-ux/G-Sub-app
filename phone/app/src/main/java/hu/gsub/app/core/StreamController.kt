@@ -67,6 +67,8 @@ class StreamController(private val library: GameLibrary, private val tv: TvLink)
     var holdSeconds = 0
     var followPaused = false
     var onAreaMoved: ((ReadArea) -> Unit)? = null
+    /** Magyar hangos felolvasás (ha be van kapcsolva). */
+    var narrator: Narrator? = null
     var tvStyle = SubtitleStyle()
     /** A legutóbbi képkocka lekérése (a felület adja, a fő szálon). */
     var grabFrame: (suspend () -> Bitmap?)? = null
@@ -170,6 +172,7 @@ class StreamController(private val library: GameLibrary, private val tv: TvLink)
     fun sendPin(pin: String) { session?.setLoginPin(pin); phase = Phase.CONNECTING }
 
     fun stop() {
+        narrator?.stop()
         readerJob?.cancel(); readerJob = null
         val s = session
         session = null
@@ -269,6 +272,7 @@ class StreamController(private val library: GameLibrary, private val tv: TvLink)
         val hu = TextMatch.fillButtons(entry.hu, text)
         val line = if (speaker.isNotEmpty() && !hu.startsWith(speaker)) speaker + hu else hu
         if (ch.hungarian.isNotEmpty() && ch.hungarian != line) ch.previous = ch.hungarian
+        if (ch.kind == AreaKind.DIALOGUE && ch.hungarian != line) narrator?.speak(line)
         ch.hungarian = line
         ch.source = entry.source
         if (history.lastOrNull()?.en != text) history = (history + HistoryItem(en = text, hu = line, kind = ch.kind, source = entry.source)).takeLast(40)

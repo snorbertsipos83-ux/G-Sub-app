@@ -177,6 +177,9 @@ class StreamActivity : ComponentActivity() {
         controller.setAreas(store.areas)
         controller.holdSeconds = store.style.holdSeconds
         controller.tvStyle = store.style
+        val voiceKey = store.key("elevenlabs")
+        controller.narrator = if (store.voiceEnabled && voiceKey.isNotEmpty() && store.voiceId.isNotEmpty())
+            hu.gsub.app.core.Narrator(this, voiceKey, store.voiceId, store.voiceList.map { it.id }, store.voicePerSpeaker) else null
         controller.start(c, store.fullHD, store.phoneAudio, game, if (store.aiEnabled) store.aiSettings else null)
     }
 

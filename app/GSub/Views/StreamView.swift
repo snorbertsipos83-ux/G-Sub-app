@@ -162,6 +162,10 @@ struct StreamView: View {
         controller.onAreaMoved = { moved in
             if let i = store.areas.firstIndex(where: { $0.id == moved.id }) { store.areas[i] = moved }
         }
+        let voiceKey = Keychain.get("elevenlabs")
+        controller.narrator = store.voiceEnabled && !voiceKey.isEmpty && !store.voiceId.isEmpty
+            ? Narrator(apiKey: voiceKey, voice: store.voiceId, voices: store.voiceList.map(\.id), perSpeaker: store.voicePerSpeaker)
+            : nil
         controller.start(console: console, accountId: account, fullHD: store.fullHD,
                          game: game, library: library, ai: store.aiEnabled ? store.aiSettings : nil)
     }

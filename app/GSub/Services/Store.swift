@@ -107,6 +107,11 @@ final class AppStore: ObservableObject {
     @Published var tvHost = "" { didSet { save() } }
     @Published var tvServiceName = "" { didSet { save() } }
     @Published var tvCode = "" { didSet { save() } }
+    /// Magyar hangos felolvasás (ElevenLabs).
+    @Published var voiceEnabled = false { didSet { save() } }
+    @Published var voiceId = "" { didSet { save() } }
+    @Published var voiceList: [VoiceInfo] = [] { didSet { save() } }
+    @Published var voicePerSpeaker = true { didSet { save() } }
 
     private let defaults = UserDefaults.standard
     private var loading = true
@@ -126,6 +131,10 @@ final class AppStore: ObservableObject {
         tvHost = defaults.string(forKey: "tvHost") ?? ""
         tvServiceName = defaults.string(forKey: "tvServiceName") ?? ""
         tvCode = defaults.string(forKey: "tvCode") ?? ""
+        voiceEnabled = defaults.bool(forKey: "voiceEnabled")
+        voiceId = defaults.string(forKey: "voiceId") ?? ""
+        if defaults.object(forKey: "voicePerSpeaker") != nil { voicePerSpeaker = defaults.bool(forKey: "voicePerSpeaker") }
+        if let data = defaults.data(forKey: "voiceList"), let value = try? JSONDecoder().decode([VoiceInfo].self, from: data) { voiceList = value }
         if defaults.object(forKey: "backgroundEnabled") != nil { backgroundEnabled = defaults.bool(forKey: "backgroundEnabled") }
         if let data = defaults.data(forKey: "readAreas"),
            let value = try? JSONDecoder().decode([ReadArea].self, from: data), !value.isEmpty { areas = value }
@@ -203,6 +212,10 @@ final class AppStore: ObservableObject {
         defaults.set(tvHost, forKey: "tvHost")
         defaults.set(tvServiceName, forKey: "tvServiceName")
         defaults.set(tvCode, forKey: "tvCode")
+        defaults.set(voiceEnabled, forKey: "voiceEnabled")
+        defaults.set(voiceId, forKey: "voiceId")
+        defaults.set(voicePerSpeaker, forKey: "voicePerSpeaker")
+        defaults.set(try? JSONEncoder().encode(voiceList), forKey: "voiceList")
         defaults.set(try? JSONEncoder().encode(style), forKey: "subtitleStyle")
         defaults.set(try? JSONEncoder().encode(gameAreas), forKey: "gameAreas")
     }
