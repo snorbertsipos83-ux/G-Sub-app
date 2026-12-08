@@ -83,3 +83,13 @@ jobs:
           name: G-Sub-kepernyokepek
           path: app/shots/*.png
           if-no-files-found: error
+
+      - name: Képek feltöltése a kepernyokepek ágra
+        working-directory: app/shots
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init -q -b kepernyokepek
+          git config user.name "G-Sub CI"; git config user.email "ci@users.noreply.github.com"
+          git add *.png && git commit -qm "Képernyőképek ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" kepernyokepek
