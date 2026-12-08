@@ -31,7 +31,13 @@ struct PairView: View {
                 }
                 .pickerStyle(.segmented)
                 TextField("IP-cím, pl. 192.168.1.50", text: $host)
-                    .keyboardType(.decimalPad)
+                    .keyboardType(.numbersAndPunctuation)
+                    .onChange(of: host) { value in
+                        // Magyar billentyűzeten a tizedesjel vessző: azt pontra cseréljük.
+                        let fixed = value.replacingOccurrences(of: ",", with: ".")
+                            .filter { $0.isNumber || $0 == "." }
+                        if fixed != value { host = fixed }
+                    }
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                 TextField("8 jegyű kód", text: $pin)
