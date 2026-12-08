@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 
 /** Az app adatai: PSN-azonosító, konzolok, beállítások (ugyanazok, mint iPhone-on). */
