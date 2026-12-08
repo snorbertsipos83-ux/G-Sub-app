@@ -295,6 +295,23 @@ final class GameLibrary: ObservableObject {
         return (result.1, result.2)
     }
 
+    /// Sorok törlése a tudásbázisból; visszaadja, hány sor törlődött.
+    func removeEntries(from id: UUID, where shouldRemove: @escaping @Sendable (SubEntry) -> Bool) async -> Int {
+        let result = await Task.detached(priority: .userInitiated) { () -> ([SubEntry], Int) in
+            let list = self.loadEntries(id)
+            let kept = list.filter { !shouldRemove($0) }
+            self.writeEntries(kept, for: id)
+            return (kept, list.count - kept.count)
+        }.value
+        updateCounts(id, count: result.0.count, revised: result.0.reduce(0) { $0 + ($1.source == .revised ? 1 : 0) })
+        return result.1
+    }
+
+    /// A játék közben gyűjtött sorok törlése.
+    func clearCaptured(_ id: UUID) async {
+        await Task.detached { self.writeCaptured([], for: id) }.value
+    }
+
     /// MI-vel lefordított sorok felvétele (a meglévő fordításokat nem írja felül).
     func importAIPairs(_ pairs: [LinePair], into id: UUID) async -> Int {
         let result = await Task.detached(priority: .userInitiated) { () -> ([SubEntry], Int) in

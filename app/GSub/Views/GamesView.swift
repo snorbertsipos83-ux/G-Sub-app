@@ -81,6 +81,20 @@ struct GameDetailView: View {
     @State private var exportURL: URL?
     @State private var filling: Task<Void, Never>?
     @State private var fillProgress = (done: 0, total: 0)
+    @State private var pendingDelete: DeleteKind?
+
+    enum DeleteKind: String, Identifiable {
+        case file, ai, all, captured
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .file: return "Betöltött feliratfájl sorainak törlése"
+            case .ai: return "MI által fordított sorok törlése"
+            case .all: return "Minden felirat törlése ennél a játéknál"
+            case .captured: return "Gyűjtött sorok törlése"
+            }
+        }
+    }
 
     private var game: GameInfo? { library.games.first { $0.id == gameId } }
 
@@ -171,6 +185,17 @@ struct GameDetailView: View {
                     Text("Játék közben az app minden kiolvasott eredeti angol sort elment ehhez a játékhoz, azokat is, amikhez még nincs fordítás. Ezekből bővül a játék nyelvi tudástára. A fájl a telefon Fájlok appjában is megtalálható: Saját iPhone › G-Sub. Táblázatkezelőben szerkeszthető, és a „Feliratfájl betöltése” gombbal visszatölthető.")
                 }
 
+                Section {
+                    ForEach([DeleteKind.file, .ai, .all, .captured]) { kind in
+                        Button(kind.title, role: .destructive) { pendingDelete = kind }
+                            .disabled(working != nil || revising != nil || filling != nil)
+                    }
+                } header: {
+                    Text("Törlés")
+                } footer: {
+                    Text("A feliratfájl törlése után újra betöltheted ugyanazt vagy egy javított változatot. Egy-egy sort a lenti keresőben, balra húzással is törölhetsz.")
+                }
+
                 Section("Keresés a feliratok között") {
                     TextField("Angol vagy magyar szöveg, majd Enter", text: $search)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -184,9 +209,19 @@ struct GameDetailView: View {
                                 Text("Eredeti: \(original)").font(.caption2).foregroundStyle(.orange)
                             }
                         }
+                        .swipeActions {
+                            Button("Törlés", role: .destructive) { deleteOne(entry) }
+                        }
                     }
                 }
             }
+        }
+        .confirmationDialog(pendingDelete?.title ?? "", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+                            titleVisibility: .visible, presenting: pendingDelete) { kind in
+            Button("Törlés", role: .destructive) { delete(kind) }
+            Button("Mégse", role: .cancel) {}
+        } message: { _ in
+            Text("Ez nem vonható vissza.")
         }
         .navigationTitle(game?.name ?? "Játék")
         .task { await reload() }
@@ -275,6 +310,38 @@ struct GameDetailView: View {
                 working = nil
                 notice = error.localizedDescription
             }
+        }
+    }
+
+    private func delete(_ kind: DeleteKind) {
+        let gid = gameId
+        working = "Törlés…"
+        Task {
+            switch kind {
+            case .file:
+                let n = await library.removeEntries(from: gid) { $0.source == .file || $0.source == .revised }
+                notice = "\(n) sor törölve."
+            case .ai:
+                let n = await library.removeEntries(from: gid) { $0.source == .ai }
+                notice = "\(n) sor törölve."
+            case .all:
+                let n = await library.removeEntries(from: gid) { _ in true }
+                notice = "\(n) sor törölve."
+            case .captured:
+                await library.clearCaptured(gid)
+                notice = "A gyűjtött sorok törölve."
+            }
+            working = nil
+            await reload()
+        }
+    }
+
+    private func deleteOne(_ entry: SubEntry) {
+        let target = entry.id
+        results.removeAll { $0.id == target }
+        Task {
+            _ = await library.removeEntries(from: gameId) { $0.id == target }
+            await reload()
         }
     }
 
