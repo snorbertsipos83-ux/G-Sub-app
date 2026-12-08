@@ -1,0 +1,226 @@
+import Foundation
+
+/// Egy angol felirat és a magyar fordítása a tudásbázisban.
+struct SubEntry: Codable, Identifiable, Equatable {
+    enum Source: String, Codable { case file, ai, revised, manual }
+    var id = UUID()
+    var en: String
+    var hu: String
+    /// Az MI-javítás előtti fordítás, hogy vissza lehessen állítani.
+    var originalHu: String?
+    var source: Source
+    /// Az MI már átnézte (akkor is, ha nem változtatott rajta).
+    var checked: Bool?
+}
+
+/// Egy játék a tudásbázisban.
+struct GameInfo: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var name: String
+    var entryCount = 0
+    var revisedCount = 0
+}
+
+/// Szöveg-normalizálás és hasonlóság a felismert felirat és a tudásbázis összevetéséhez.
+enum TextMatch {
+    /// "Lucia: Hey there" -> ("Lucia: ", "Hey there")
+    static func splitSpeaker(_ text: String) -> (speaker: String, line: String) {
+        let pattern = "^([A-Z][A-Za-z0-9 .'\\-]{0,28}):\\s+"
+        guard let range = text.range(of: pattern, options: .regularExpression) else { return ("", text) }
+        return (String(text[range]), String(text[range.upperBound...]))
+    }
+
+    static func normalize(_ text: String) -> String {
+        let folded = splitSpeaker(text).line
+            .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+            .replacingOccurrences(of: "’", with: "'")
+            .replacingOccurrences(of: "'", with: "")
+        var out = ""
+        out.reserveCapacity(folded.count)
+        var lastSpace = true
+        for scalar in folded.unicodeScalars {
+            if CharacterSet.alphanumerics.contains(scalar) {
+                out.unicodeScalars.append(scalar)
+                lastSpace = false
+            } else if !lastSpace {
+                out.append(" ")
+                lastSpace = true
+            }
+        }
+        return out.trimmingCharacters(in: .whitespaces)
+    }
+
+    static func words(_ normalized: String) -> [Substring] {
+        normalized.split(separator: " ").filter { $0.count >= 3 }
+    }
+
+    /// 0...1 közötti hasonlóság (1 = azonos), szerkesztési távolság alapján.
+    static func similarity(_ a: String, _ b: String) -> Double {
+        let x = Array(a.utf8), y = Array(b.utf8)
+        if x.isEmpty || y.isEmpty { return x.count == y.count ? 1 : 0 }
+        let longest = max(x.count, y.count)
+        if Double(abs(x.count - y.count)) / Double(longest) > 0.35 { return 0 }
+        var previous = Array(0...y.count)
+        var current = [Int](repeating: 0, count: y.count + 1)
+        for i in 1...x.count {
+            current[0] = i
+            for j in 1...y.count {
+                current[j] = min(previous[j] + 1, current[j - 1] + 1,
+                                 previous[j - 1] + (x[i - 1] == y[j - 1] ? 0 : 1))
+            }
+            swap(&previous, &current)
+        }
+        return 1 - Double(previous[y.count]) / Double(longest)
+    }
+}
+
+/// Gyors kereső egy játék feliratai között (pontos és közelítő egyezés).
+final class SubtitleIndex {
+    private(set) var entries: [SubEntry]
+    private var exact: [String: Int] = [:]
+    private var normalized: [String] = []
+    private var postings: [Substring: [Int]] = [:]
+
+    init(entries: [SubEntry]) {
+        self.entries = entries
+        normalized.reserveCapacity(entries.count)
+        for (index, entry) in entries.enumerated() { add(index: index, entry: entry) }
+    }
+
+    private func add(index: Int, entry: SubEntry) {
+        let key = TextMatch.normalize(entry.en)
+        normalized.append(key)
+        if exact[key] == nil { exact[key] = index }
+        for word in Set(TextMatch.words(key)) { postings[word, default: []].append(index) }
+    }
+
+    func append(_ entry: SubEntry) {
+        entries.append(entry)
+        add(index: entries.count - 1, entry: entry)
+    }
+
+    func update(_ entry: SubEntry) {
+        if let index = entries.firstIndex(where: { $0.id == entry.id }) { entries[index] = entry }
+    }
+
+    /// A felismert angol szöveghez tartozó bejegyzés, ha van elég közeli.
+    func lookup(_ text: String, threshold: Double = 0.84) -> SubEntry? {
+        let key = TextMatch.normalize(text)
+        guard !key.isEmpty else { return nil }
+        if let index = exact[key] { return entries[index] }
+        var hits: [Int: Int] = [:]
+        for word in Set(TextMatch.words(key)) {
+            guard let list = postings[word], list.count < 4000 else { continue }
+            for index in list { hits[index, default: 0] += 1 }
+        }
+        let candidates = hits.sorted { $0.value > $1.value }.prefix(40)
+        var best: (index: Int, score: Double)?
+        for (index, _) in candidates {
+            let score = TextMatch.similarity(key, normalized[index])
+            if score >= threshold, score > (best?.score ?? 0) { best = (index, score) }
+        }
+        return best.map { entries[$0.index] }
+    }
+}
+
+/// A játékok és feliratfájljaik tárolása a telefonon.
+@MainActor
+final class GameLibrary: ObservableObject {
+    @Published private(set) var games: [GameInfo] = []
+
+    private let folder: URL = {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let url = base.appendingPathComponent("Games", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }()
+
+    private var indexURL: URL { folder.appendingPathComponent("games.json") }
+    private func entriesURL(_ id: UUID) -> URL { folder.appendingPathComponent("\(id.uuidString).json") }
+
+    init() {
+        if let data = try? Data(contentsOf: indexURL),
+           let list = try? JSONDecoder().decode([GameInfo].self, from: data) { games = list }
+    }
+
+    func addGame(named name: String) -> GameInfo {
+        let game = GameInfo(name: name.trimmingCharacters(in: .whitespacesAndNewlines))
+        games.append(game)
+        games.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        saveIndex()
+        return game
+    }
+
+    func deleteGame(_ game: GameInfo) {
+        games.removeAll { $0.id == game.id }
+        try? FileManager.default.removeItem(at: entriesURL(game.id))
+        saveIndex()
+    }
+
+    func entries(for id: UUID) -> [SubEntry] { loadEntries(id) }
+
+    /// Háttérszálról is hívható beolvasás (nagy fájloknál ne akassza meg a felületet).
+    nonisolated func loadEntries(_ id: UUID) -> [SubEntry] {
+        let url = folder.appendingPathComponent("\(id.uuidString).json")
+        guard let data = try? Data(contentsOf: url) else { return [] }
+        return (try? JSONDecoder().decode([SubEntry].self, from: data)) ?? []
+    }
+
+    func save(_ entries: [SubEntry], for id: UUID) {
+        if let data = try? JSONEncoder().encode(entries) {
+            try? data.write(to: entriesURL(id), options: .atomic)
+        }
+        if let index = games.firstIndex(where: { $0.id == id }) {
+            games[index].entryCount = entries.count
+            games[index].revisedCount = entries.filter { $0.source == .revised }.count
+            saveIndex()
+        }
+    }
+
+    /// Beolvasott sorpárok hozzáadása; a már meglévő angol sorok fordítását felülírja.
+    func importPairs(_ pairs: [LinePair], into id: UUID) -> (added: Int, updated: Int) {
+        var list = entries(for: id)
+        var byKey: [String: Int] = [:]
+        for (index, entry) in list.enumerated() { byKey[TextMatch.normalize(entry.en)] = index }
+        var added = 0, updated = 0
+        for pair in pairs {
+            let key = TextMatch.normalize(pair.en)
+            guard !key.isEmpty, !pair.hu.isEmpty else { continue }
+            if let index = byKey[key] {
+                if list[index].hu != pair.hu {
+                    list[index].hu = pair.hu
+                    list[index].originalHu = nil
+                    list[index].source = .file
+                    updated += 1
+                }
+            } else {
+                list.append(SubEntry(en: pair.en, hu: pair.hu, source: .file))
+                byKey[key] = list.count - 1
+                added += 1
+            }
+        }
+        save(list, for: id)
+        return (added, updated)
+    }
+
+    /// Az MI-javítások visszavonása: az eredeti fordítások visszaállítása.
+    func restoreOriginals(for id: UUID) -> Int {
+        var list = entries(for: id)
+        var count = 0
+        for index in list.indices {
+            if let original = list[index].originalHu {
+                list[index].hu = original
+                list[index].originalHu = nil
+                list[index].source = .file
+                list[index].checked = nil
+                count += 1
+            }
+        }
+        save(list, for: id)
+        return count
+    }
+
+    private func saveIndex() {
+        if let data = try? JSONEncoder().encode(games) { try? data.write(to: indexURL, options: .atomic) }
+    }
+}

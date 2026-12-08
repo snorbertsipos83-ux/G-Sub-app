@@ -5,6 +5,7 @@ import AVFoundation
 struct StreamView: View {
     let console: SavedConsole
     @EnvironmentObject private var store: AppStore
+    @EnvironmentObject private var library: GameLibrary
     @Environment(\.dismiss) private var dismiss
     @StateObject private var controller = StreamController()
     @State private var loginPin = ""
@@ -29,15 +30,7 @@ struct StreamView: View {
                 }
                 .padding()
                 Spacer()
-                if !controller.englishText.isEmpty {
-                    Text(controller.englishText)
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 14).padding(.vertical, 8)
-                        .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 10))
-                        .padding(.bottom, 24).padding(.horizontal)
-                }
+                subtitle
             }
 
             if controller.phase == .ended {
@@ -66,12 +59,60 @@ struct StreamView: View {
         }
     }
 
+    /// A magyar felirat (és kérésre alatta kicsiben az angol).
+    private var subtitle: some View {
+        VStack(spacing: 6) {
+            if !controller.hungarianText.isEmpty {
+                HStack(alignment: .center, spacing: 10) {
+                    Text(controller.hungarianText)
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+                    if controller.canUseAI {
+                        Button {
+                            controller.retranslateCurrent()
+                        } label: {
+                            Image(systemName: "arrow.triangle.2.circlepath").font(.body.weight(.semibold))
+                        }
+                        .tint(.white.opacity(0.8))
+                        .disabled(controller.translating)
+                        .accessibilityLabel("Újrafordítás MI-vel")
+                    }
+                }
+            } else if controller.translating && !controller.englishText.isEmpty {
+                HStack(spacing: 8) {
+                    ProgressView().tint(.white)
+                    Text("Fordítás…").foregroundStyle(.white.opacity(0.8))
+                }
+            }
+            if !controller.englishText.isEmpty && (store.showEnglish || (controller.hungarianText.isEmpty && !controller.translating)) {
+                Text(controller.englishText)
+                    .font(controller.hungarianText.isEmpty ? .title3.weight(.semibold) : .footnote)
+                    .foregroundStyle(.white.opacity(controller.hungarianText.isEmpty ? 1 : 0.7))
+                    .multilineTextAlignment(.center)
+            }
+            if let error = controller.aiError {
+                Text(error).font(.caption).foregroundStyle(.orange).multilineTextAlignment(.center)
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .background(.black.opacity(hasSubtitle ? 0.75 : 0), in: RoundedRectangle(cornerRadius: 10))
+        .padding(.bottom, 24).padding(.horizontal)
+        .animation(.easeOut(duration: 0.15), value: controller.hungarianText)
+    }
+
+    private var hasSubtitle: Bool {
+        !controller.hungarianText.isEmpty || !controller.englishText.isEmpty || controller.aiError != nil
+    }
+
     private var statusBadge: some View {
         let text: String
         switch controller.phase {
         case .idle, .connecting: text = "Kapcsolódás…"
         case .connected: text = "Kapcsolódva, kép betöltése…"
-        case .streaming: text = console.name
+        case .streaming:
+            let game = library.games.first { $0.id == store.selectedGameId }?.name
+            text = game.map { "\($0) · \(controller.knowledgeCount) felirat" } ?? console.name
         case .needsPin: text = "PIN-kód szükséges"
         case .ended: text = "Leállt"
         }
@@ -84,7 +125,9 @@ struct StreamView: View {
 
     private func connect() {
         guard let account = store.accountId else { return }
-        controller.start(console: console, accountId: account, fullHD: store.fullHD)
+        let game = library.games.first { $0.id == store.selectedGameId }
+        controller.start(console: console, accountId: account, fullHD: store.fullHD,
+                         game: game, library: library, ai: store.aiEnabled ? store.aiSettings : nil)
     }
 }
 

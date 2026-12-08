@@ -27,6 +27,12 @@ final class AppStore: ObservableObject {
     @Published var accountId: Data? { didSet { save() } }
     @Published var consoles: [SavedConsole] = [] { didSet { save() } }
     @Published var fullHD = true { didSet { save() } }
+    @Published var selectedGameId: UUID? { didSet { save() } }
+    @Published var aiEnabled = true { didSet { save() } }
+    @Published var aiProvider: AIProvider = .claude { didSet { save() } }
+    @Published var claudeModel = AIProvider.claude.defaultModel { didSet { save() } }
+    @Published var openAIModel = AIProvider.openai.defaultModel { didSet { save() } }
+    @Published var showEnglish = false { didSet { save() } }
 
     private let defaults = UserDefaults.standard
     private var loading = true
@@ -36,7 +42,20 @@ final class AppStore: ObservableObject {
         if let data = defaults.data(forKey: "consoles"),
            let list = try? JSONDecoder().decode([SavedConsole].self, from: data) { consoles = list }
         if defaults.object(forKey: "fullHD") != nil { fullHD = defaults.bool(forKey: "fullHD") }
+        if let id = defaults.string(forKey: "selectedGame") { selectedGameId = UUID(uuidString: id) }
+        if defaults.object(forKey: "aiEnabled") != nil { aiEnabled = defaults.bool(forKey: "aiEnabled") }
+        if let raw = defaults.string(forKey: "aiProvider"), let p = AIProvider(rawValue: raw) { aiProvider = p }
+        if let m = defaults.string(forKey: "claudeModel"), !m.isEmpty { claudeModel = m }
+        if let m = defaults.string(forKey: "openAIModel"), !m.isEmpty { openAIModel = m }
+        showEnglish = defaults.bool(forKey: "showEnglish")
         loading = false
+    }
+
+    /// Az aktuális MI-beállítás (a kulcs a kulcskarikából jön).
+    var aiSettings: AISettings {
+        AISettings(provider: aiProvider,
+                   model: aiProvider == .claude ? claudeModel : openAIModel,
+                   apiKey: Keychain.get(aiProvider.keychainAccount))
     }
 
     var accountIdBase64: String { accountId?.base64EncodedString() ?? "" }
@@ -54,5 +73,11 @@ final class AppStore: ObservableObject {
         defaults.set(accountId, forKey: "psnAccountId")
         defaults.set(try? JSONEncoder().encode(consoles), forKey: "consoles")
         defaults.set(fullHD, forKey: "fullHD")
+        defaults.set(selectedGameId?.uuidString, forKey: "selectedGame")
+        defaults.set(aiEnabled, forKey: "aiEnabled")
+        defaults.set(aiProvider.rawValue, forKey: "aiProvider")
+        defaults.set(claudeModel, forKey: "claudeModel")
+        defaults.set(openAIModel, forKey: "openAIModel")
+        defaults.set(showEnglish, forKey: "showEnglish")
     }
 }

@@ -3,16 +3,18 @@ import SwiftUI
 @main
 struct GSubApp: App {
     @StateObject private var store = AppStore()
+    @StateObject private var library = GameLibrary()
 
     var body: some Scene {
         WindowGroup {
-            HomeView().environmentObject(store)
+            HomeView().environmentObject(store).environmentObject(library)
         }
     }
 }
 
 struct HomeView: View {
     @EnvironmentObject private var store: AppStore
+    @EnvironmentObject private var library: GameLibrary
     @State private var showLogin = false
     @State private var manualId = ""
     @State private var showManual = false
@@ -61,12 +63,30 @@ struct HomeView: View {
                     NavigationLink("Konzol párosítása") { PairView() }
                 }
 
+                Section("Játék és fordítás") {
+                    Picker("Játék", selection: $store.selectedGameId) {
+                        Text("Nincs kiválasztva").tag(UUID?.none)
+                        ForEach(library.games) { Text($0.name).tag(UUID?.some($0.id)) }
+                    }
+                    NavigationLink("Tudásbázis (feliratfájlok)") { GamesView() }
+                    NavigationLink {
+                        AISettingsView()
+                    } label: {
+                        HStack {
+                            Text("Fordítás (MI)")
+                            Spacer()
+                            Text(store.aiEnabled ? store.aiProvider.title : "Kikapcsolva").foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
                 Section("Beállítások") {
                     Toggle("Full HD kép (élesebb felirat)", isOn: $store.fullHD)
+                    Toggle("Angol felirat is látszódjon", isOn: $store.showEnglish)
                 }
 
                 Section {
-                    Text("G-Sub 0.1 · 1. lépés: kapcsolat és kép. A felirat egyelőre angolul jelenik meg, a magyar fordítás a következő lépés.")
+                    Text("G-Sub 0.2 · Magyar felirat a tudásbázisból, ha nincs benne, MI-fordítással.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -89,7 +109,7 @@ struct HomeView: View {
                 Button("Rendben", role: .cancel) {}
             } message: { Text(notice ?? "") }
             .fullScreenCover(item: $streaming) { console in
-                StreamView(console: console).environmentObject(store)
+                StreamView(console: console).environmentObject(store).environmentObject(library)
             }
         }
     }
