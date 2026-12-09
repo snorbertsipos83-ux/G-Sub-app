@@ -110,13 +110,13 @@ public final class MainActivity extends Activity {
         SubtitleState s = new SubtitleState();
         SubtitleState.Item a = new SubtitleState.Item();
         a.text = "Lucia: Na, gyere már, nincs egész napunk!";
-        a.ax = 0.15f; a.ay = 0.7f; a.aw = 0.7f; a.ah = 0.2f;
+        a.zx = 0.15f; a.zy = 0.7f; a.zw = 0.7f; a.zh = 0.2f; a.speakerColor = 0xfff2c84b;
         s.items.add(a);
         SubtitleState.Item b = new SubtitleState.Item();
         b.text = "Menj az őrrel az ajtóhoz.";
         b.kind = "objective";
         b.color = 0xffffd60a;
-        b.ax = 0.2f; b.ay = 0.94f; b.aw = 0.6f; b.ah = 0.055f;
+        b.zx = 0.2f; b.zy = 0.94f; b.zw = 0.6f; b.zh = 0.055f;
         s.items.add(b);
         TestBus.post(s);
         status.postDelayed(() -> TestBus.post(new SubtitleState()), 60000);
