@@ -184,6 +184,12 @@ struct AISettingsView: View {
 struct SpeakerVoicesView: View {
     @EnvironmentObject private var store: AppStore
     @State private var newNames = ""
+    @State private var search = ""
+
+    private var shownSpeakers: [String] {
+        let q = search.trimmingCharacters(in: .whitespaces).lowercased()
+        return q.isEmpty ? store.knownSpeakers : store.knownSpeakers.filter { $0.contains(q) }
+    }
 
     var body: some View {
         Form {
@@ -204,7 +210,10 @@ struct SpeakerVoicesView: View {
                     Text("Még nem hallottunk szereplőt. Játék közben, felolvasással, a megszólaló szereplők ide kerülnek.")
                         .foregroundStyle(.secondary)
                 }
-                ForEach(store.knownSpeakers, id: \.self) { name in
+                if !search.isEmpty && shownSpeakers.isEmpty {
+                    Text("Nincs ilyen nevű szereplő.").foregroundStyle(.secondary)
+                }
+                ForEach(shownSpeakers, id: \.self) { name in
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Text(name.capitalized).font(.headline)
@@ -232,7 +241,10 @@ struct SpeakerVoicesView: View {
                         }
                     }
                 }
-                .onDelete { store.knownSpeakers.remove(atOffsets: $0) }
+                .onDelete { offsets in
+                    let names = offsets.map { shownSpeakers[$0] }
+                    store.knownSpeakers.removeAll { names.contains($0) }
+                }
             } footer: {
                 Text("Akinek a nevével egyező hang van a fiókodban (pl. Jason, Lucia), az mindig azon a hangon beszél, ezt nem lehet átállítani. A többieknek egyesével választhatsz saját hangot; ha „A neme szerint” marad, a többi férfi vagy női hangot kapja (a „Magától” a név alapján dönti el a nemét).")
             }
@@ -240,6 +252,7 @@ struct SpeakerVoicesView: View {
             .listRowBackground(GlassRowBackground())
         }
         .navigationTitle("Szereplők")
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Szereplő keresése")
         .gsubForm()
     }
 

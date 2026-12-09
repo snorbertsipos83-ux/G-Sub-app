@@ -81,6 +81,7 @@ fun AISettingsScreen(back: () -> Unit) {
     var voiceMenu by remember { mutableStateOf(false) }
     var maleMenu by remember { mutableStateOf(false) }
     var newNames by remember { mutableStateOf("") }
+    var speakerSearch by remember { mutableStateOf("") }
     var femaleMenu by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     var testing by remember { mutableStateOf(false) }
@@ -163,14 +164,18 @@ fun AISettingsScreen(back: () -> Unit) {
         }
         if (store.voicePerSpeaker && store.knownSpeakers.isNotEmpty()) section("Szereplők",
             "Akinek a nevével egyező hang van a fiókodban (pl. Jason, Lucia), az mindig azon a hangon beszél, ezt nem lehet átállítani. A többieknek egyesével választhatsz saját hangot; ha „A neme szerint” marad, a többi férfi vagy női hangot kapja (a „Magától” a név alapján dönti el a nemét). Egy szereplőnek mindig csak egy hangja van.") {
-            store.knownSpeakers.forEach { name ->
+            GField(speakerSearch, { speakerSearch = it }, "Szereplő keresése")
+            val q = speakerSearch.trim().lowercase()
+            val shown = if (q.isEmpty()) store.knownSpeakers else store.knownSpeakers.filter { it.contains(q) }
+            if (shown.isEmpty()) TextRow("Nincs ilyen nevű szereplő.", GColors.secondary, 13)
+            shown.forEach { name ->
                 val named = hu.gsub.app.core.VoiceCast.namedVoice(name, store.voiceList)
                 val g = hu.gsub.app.core.VoiceCast.gender(name, store.speakerGenders)
                 val own = store.speakerVoices[name]?.takeIf { o -> store.voiceList.any { it.id == o } }
                 val id = named?.id ?: own ?: when (g) { "m" -> store.maleVoiceId.ifEmpty { store.voiceId }; "f" -> store.femaleVoiceId.ifEmpty { store.voiceId }; else -> store.voiceId }
                 TextRow("${name.replaceFirstChar { it.uppercase() }} – ${store.voiceList.firstOrNull { it.id == id }?.name ?: "alap hang"}", Color.White, 15)
                 if (named == null) Box {
-                    var open by remember { mutableStateOf(false) }
+                    var open by remember(name) { mutableStateOf(false) }
                     NavRow("Hangja", own?.let { o -> store.voiceList.first { it.id == o }.name } ?: "A neme szerint") { open = true }
                     DropdownMenu(open, { open = false }) {
                         DropdownMenuItem(text = { Text("A neme szerint") }, onClick = { store.setSpeakerVoice(name, null); open = false })
@@ -179,6 +184,7 @@ fun AISettingsScreen(back: () -> Unit) {
                 }
                 if (named == null && own == null) SegmentedRow(listOf("", "m", "f"), store.speakerGenders[name] ?: "",
                     { when (it) { "m" -> "Férfi"; "f" -> "Nő"; else -> "Magától" } }) { store.setSpeakerGender(name, it.ifEmpty { null }) }
+                ActionRow("${name.replaceFirstChar { it.uppercase() }} törlése a listából", color = GColors.red) { store.removeSpeaker(name) }
             }
         }
         section(footer = "A kulcsok csak ezen a telefonon, titkosítva tárolódnak. A fordítónak csak a felirat szövege és a játék neve megy el.") {
