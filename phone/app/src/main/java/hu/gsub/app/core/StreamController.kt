@@ -67,8 +67,6 @@ class StreamController(private val library: GameLibrary, private val tv: TvLink)
     var history by mutableStateOf<List<HistoryItem>>(emptyList()); private set
 
     var holdSeconds = 0
-    var followPaused = false
-    var onAreaMoved: ((ReadArea) -> Unit)? = null
     /** Magyar hangos felolvasás (ha be van kapcsolva). */
     var narrator: Narrator? = null
     var tvStyle = SubtitleStyle()
@@ -88,9 +86,7 @@ class StreamController(private val library: GameLibrary, private val tv: TvLink)
     private val captured = HashMap<String, CapturedLine>()
     private var capturedLoaded = false
     private var capturedDirty = 0
-    private var nextTrack = 0L
     private var nextSnapshot = 0L
-    private val pendingDetection = HashMap<String, ScreenRegion>()
 
     val canUseAI get() = ai?.isUsable == true
 
@@ -201,19 +197,15 @@ class StreamController(private val library: GameLibrary, private val tv: TvLink)
                 val active = channels.filter { it.area.enabled }
                 val regions = active.map { it.area }
                 val now = System.currentTimeMillis()
-                val track = !followPaused && active.any { it.area.follow } && now >= nextTrack
-                if (track) nextTrack = now + 4000
                 val snapshot = now >= nextSnapshot
                 if (snapshot) nextSnapshot = now + 6000
-                val (readings, boxes) = withContext(Dispatchers.Default) {
+                val readings = withContext(Dispatchers.Default) {
                     val r = regions.map { SubtitleReader.read(frame, it.region, it.kind.isMain, it.darkBackgroundOnly, it.kind == AreaKind.DIALOGUE) }
-                    val b = if (track) SubtitleReader.textBoxes(frame, RegionDetector.searchArea) else null
                     if (snapshot) FrameSnapshot.save(frame)
-                    r to b
+                    r
                 }
                 if (!isActive) break
                 active.zip(readings).forEach { (ch, rd) -> if (ch.area.enabled) process(rd, ch) }
-                boxes?.let { follow(it) }
                 sendToTV()
             }
         }
@@ -221,7 +213,7 @@ class StreamController(private val library: GameLibrary, private val tv: TvLink)
 
     fun sendToTV() {
         if (tv.status != TvLink.Status.Connected) return
-        tv.send(channels.filter { it.area.enabled && it.hungarian.isNotEmpty() }.map { tv.item(it.hungarian, it.area, it.box, it.lineHeight, it.lineCount, it.speakerColor, it.rows) }, tvStyle)
+        tv.send(channels.filter { it.area.enabled && it.hungarian.isNotEmpty() }.map { tv.item(it.hungarian, it.area, it.previous, it.speakerColor) }, tvStyle)
     }
 
     private fun process(reading: SubtitleReader.Reading, ch: SubtitleChannel) {
@@ -348,43 +340,6 @@ class StreamController(private val library: GameLibrary, private val tv: TvLink)
         captured[key]?.let { captured[key] = it.copy(hu = huLine); capturedDirty++ }
         history = history.map { if (TextMatch.normalize(it.en) == key) it.copy(hu = hu, source = EntrySource.MANUAL) else it }
         channels.filter { it.handled.isNotEmpty() && TextMatch.normalize(it.handled) == key }.forEach { show(entry, it.handled, it) }
-    }
-
-    private fun follow(boxes: List<NRect>) {
-        for (ch in channels.filter { it.area.enabled && it.area.follow }) {
-            val others = channels.filter { it.id != ch.id && it.area.enabled }.map { it.area.region.rect }
-            // A kép legalja (gombsúgó-sáv) soha nem felirat.
-            val candidates = boxes.filter { b -> b.midY < 0.93 && others.none { it.contains(b.midX, b.midY) } }
-            var found = RegionDetector.detectDialogue(candidates) ?: continue
-            // Csak a beállított hely közelében igazít, nem ugrik el máshová.
-            val cur = ch.area.region
-            if (kotlin.math.abs((found.y + found.height / 2) - (cur.y + cur.height / 2)) >= 0.15 ||
-                kotlin.math.abs((found.x + found.width / 2) - (cur.x + cur.width / 2)) >= 0.2) continue
-            for (o in others) {
-                if (o.y > found.y && o.y < found.y + found.height && o.maxX > found.x && o.x < found.x + found.width)
-                    found = found.copy(height = o.y - found.y)
-            }
-            val prev = pendingDetection[ch.id]
-            pendingDetection[ch.id] = found
-            if (prev == null || !close(prev, found) || close(ch.area.region, found)) continue
-            val moved = ch.area.copy(region = found)
-            ch.area = moved; ch.box = null
-            onAreaMoved?.invoke(moved)
-        }
-    }
-
-    private fun close(a: ScreenRegion, b: ScreenRegion) =
-        kotlin.math.abs(a.x - b.x) < 0.03 && kotlin.math.abs(a.y - b.y) < 0.03 && kotlin.math.abs(a.width - b.width) < 0.06 && kotlin.math.abs(a.height - b.height) < 0.03
-
-    /** Egyszeri keresés (a területbeállító „Automatikus” gombjához). */
-    suspend fun detectRegion(excluded: List<ScreenRegion>): ScreenRegion? {
-        val others = excluded.map { it.rect }
-        val boxes = ArrayList<NRect>()
-        repeat(4) {
-            grabFrame?.invoke()?.let { f -> boxes += withContext(Dispatchers.Default) { SubtitleReader.textBoxes(f, RegionDetector.searchArea) } }
-            delay(400)
-        }
-        return RegionDetector.detectDialogue(boxes.filter { b -> others.none { it.contains(b.midX, b.midY) } })
     }
 
     private fun remember(en: String, hu: String) {

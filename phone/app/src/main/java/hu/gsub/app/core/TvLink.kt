@@ -162,14 +162,7 @@ class TvLink(context: Context) {
         if (status != Status.Connected) return
         val msg = buildJsonObject {
             put("type", "state")
-            put("style", buildJsonObject {
-                put("fontScale", style.fontScale); put("backgroundOpacity", style.backgroundOpacity); put("bold", style.bold)
-                put("box", style.box.raw); put("placement", style.placement.raw); put("verticalPosition", style.verticalPosition)
-                put("width", style.width); put("horizontalPosition", style.horizontalPosition); put("matchOriginal", style.matchOriginal)
-                put("boxWidthAdjust", style.boxWidthAdjust); put("boxHeightAdjust", style.boxHeightAdjust)
-                put("boxOffsetX", style.boxOffsetX); put("boxOffsetY", style.boxOffsetY)
-                put("paddingScale", style.paddingScale); put("cornerRadius", style.cornerRadius); put("lineSpacing", style.lineSpacing)
-            })
+            put("style", buildJsonObject { put("zones", true) })
             put("items", JsonArray(items))
         }.toString()
         if (msg == lastSent) return
@@ -193,23 +186,19 @@ class TvLink(context: Context) {
     fun stopTest() { main.removeCallbacks(stopTestRunnable); testRunning = false; clear() }
 
     private fun showTest(style: SubtitleStyle, areas: List<ReadArea>) {
-        send(areas.filter { it.enabled }.map { item(sampleText(it.kind), it, null) }, style)
+        send(areas.filter { it.enabled }.map { a -> val d = a.kind == AreaKind.DIALOGUE
+            item(sampleText(a.kind), a, if (d) "Jason: Nyugi, mindjárt megyek." else "", if (d) "f2c84b" else null) }, style)
     }
 
-    fun item(text: String, area: ReadArea, box: NRect?, lineHeight: Double? = null, lineCount: Int = 1, speakerColor: String? = null, rows: List<NRect> = emptyList()): JsonObject = buildJsonObject {
-        val r = area.region.clamped
-        put("text", text); put("kind", area.kind.raw); put("color", area.color); put("fs", area.fontScale)
-        put("ax", r.x); put("ay", r.y); put("aw", r.width); put("ah", r.height)
-        if (box != null) { put("bx", box.x); put("by", box.y); put("bw", box.w); put("bh", box.h)
-            if (lineHeight != null) { put("lh", lineHeight); put("ln", lineCount) } }
-        if (speakerColor != null) put("sc", speakerColor)
-        // Az angol szöveg takarandó részei (soronként, vagy az egész terület).
-        val covers = area.coverRects(rows)
-        if (covers.isNotEmpty()) put("covers", JsonArray(covers.map { r ->
-            JsonArray(listOf(r.x, r.y, r.w, r.h).map { kotlinx.serialization.json.JsonPrimitive(it) }) }))
-        if (area.display == "custom") area.place?.let { put("px", it.x); put("py", it.y); put("pw", it.width) }
-        if (area.display == "area") put("inArea", true)
-        if (area.display == "original") put("atOriginal", true)
+    /** Egy zónapár kiírandó szövege a feliratzóna minden beállításával. */
+    fun item(text: String, area: ReadArea, previous: String = "", speakerColor: String? = null): JsonObject = buildJsonObject {
+        val z = area.zone
+        put("text", text); put("kind", area.kind.raw); put("color", area.color)
+        put("zx", z.x); put("zy", z.y); put("zw", z.width); put("zh", z.height)
+        put("font", area.fontDesign); put("fs", area.zoneFontScale); put("bold", area.bold)
+        put("effect", area.effect); put("boxc", area.boxColor); put("boxo", area.boxOpacity); put("dim", area.dim)
+        if (area.showPrevious && previous.isNotEmpty() && previous != text) put("prev", previous)
+        if (area.speakerColor && speakerColor != null) put("sc", speakerColor)
     }
 }
 

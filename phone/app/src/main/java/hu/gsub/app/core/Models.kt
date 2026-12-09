@@ -83,45 +83,32 @@ data class ReadArea(
     val region: ScreenRegion,
     val enabled: Boolean = true,
     val color: String = kind.defaultColor,
+    /** Régi beállítás (automatikus követés) – már nincs használatban. */
     val follow: Boolean = false,
-    /** Saját betűméret ennél a területnél (a fő betűmérethez képest). */
-    val fontScale: Double = 1.0,
-    /** Hol jelenjen meg a fordítás: "original" = az angol helyén, "area" = az olvasási dobozban, "custom" = saját helyen; null = alap. */
-    val display: String? = null,
-    /** A saját hely (ha "custom"). */
-    val place: DisplayPlace? = null,
-    /** Fix helyen megjelenő feliratnál az egész olvasási terület takarása. */
-    val coverWholeArea: Boolean = false,
     /** Csak a sötét (fekete) feliratháttéren lévő szöveget olvassa. */
     val darkBackgroundOnly: Boolean = false,
+    // Feliratzóna: ahol a fordítás megjelenik, és hogyan néz ki.
+    /** A feliratzóna helye és mérete (null = ugyanott, ahol az olvasási zóna). */
+    val show: ScreenRegion? = null,
+    /** Betűtípus: "default", "rounded", "serif", "mono". */
+    val fontDesign: String = "default",
+    /** Betűméret (1 = alap). */
+    val zoneFontScale: Double = 1.0,
+    val bold: Boolean = true,
+    /** Kiemelés: "none", "shadow", "outline". */
+    val effect: String = "shadow",
+    /** A szöveg körüli doboz színe és átlátszósága (0 = nincs doboz). */
+    val boxColor: String = "000000",
+    val boxOpacity: Double = 0.75,
+    /** A feliratzóna hátterének elsötétítése (0…1). */
+    val dim: Double = 0.0,
+    /** Az előző sor halványan fent marad. */
+    val showPrevious: Boolean = false,
+    /** A beszélő neve a játékban látott színnel. */
+    val speakerColor: Boolean = true,
 ) {
-    /** Az angol szöveg takarása: soronként (kicsit nagyobb téglalappal), vagy az egész terület. */
-    fun coverRects(rows: List<NRect>): List<NRect> {
-        if (coverWholeArea) return listOf(region.rect)
-        return rows.mapNotNull { r ->
-            val x = maxOf(0.0, r.x - 0.008); val y = maxOf(0.0, r.y - 0.007)
-            val mx = minOf(1.0, r.maxX + 0.008); val my = minOf(1.0, r.maxY + 0.007)
-            if (mx > x && my > y) NRect(x, y, mx - x, my - y) else null
-        }
-    }
-
-    fun displayMode(style: SubtitleStyle): String =
-        display ?: if (kind == AreaKind.DIALOGUE && style.placement == Placement.CUSTOM) "custom" else "original"
-
-    /** Kiinduló saját hely: párbeszédnél a „Felirat megjelenése” helye, különben a terület alja. */
-    fun customPlaceDefault(style: SubtitleStyle): DisplayPlace {
-        if (kind == AreaKind.DIALOGUE && style.placement == Placement.CUSTOM) return DisplayPlace(style.horizontalPosition, style.verticalPosition, style.width)
-        val r = region.clamped
-        return DisplayPlace(r.x + r.width / 2, r.y + r.height, r.width)
-    }
-
-    /** A saját hely, ha a fordítás oda kerül. */
-    fun customPlace(style: SubtitleStyle): DisplayPlace? = if (displayMode(style) == "custom") place ?: customPlaceDefault(style) else null
+    val zone: ScreenRegion get() = (show ?: region).clamped
 }
-
-/** A fordítás saját helye: vízszintes közép, a doboz alja és szélessége (a kép méretéhez viszonyítva). */
-@Serializable
-data class DisplayPlace(val x: Double = 0.5, val y: Double = 0.85, val width: Double = 0.6)
 
 object AreaPresets {
     val standard: List<ReadArea>

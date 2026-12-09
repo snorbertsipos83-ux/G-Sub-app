@@ -84,7 +84,6 @@ class StreamActivity : ComponentActivity() {
         console = store.consoles.firstOrNull { it.id == intent.getStringExtra("console") }
         controller = StreamController(App.library, App.tv)
         controller.grabFrame = { grab() }
-        controller.onAreaMoved = { moved -> store.updateAreas(store.areas.map { if (it.id == moved.id) moved else it }) }
         updatePipParams()
         connect()
 
@@ -94,7 +93,6 @@ class StreamActivity : ComponentActivity() {
                 var correctionStart by remember { mutableStateOf<HistoryItem?>(null) }
                 LaunchedEffect(store.areas) { controller.setAreas(store.areas) }
                 LaunchedEffect(store.style) { controller.holdSeconds = store.style.holdSeconds; controller.tvStyle = store.style; controller.sendToTV() }
-                LaunchedEffect(panel) { controller.followPaused = panel == "areas" }
                 BackHandler(enabled = panel != null) { panel = null }
 
                 Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -106,7 +104,7 @@ class StreamActivity : ComponentActivity() {
                                 modifier = Modifier.offset(v.left.toDp(), v.top.toDp()).size(v.width.toDp(), v.height.toDp()))
                         }
                     }
-                    SubtitleOverlay(controller.channels, store.style, store.showEnglish, controller.canUseAI && !pip,
+                    SubtitleOverlay(controller.channels, controller.canUseAI && !pip,
                         edit = if (pip) null else ({ ch: hu.gsub.app.core.SubtitleChannel ->
                             correctionStart = controller.history.lastOrNull { it.en == ch.handled }
                                 ?: HistoryItem(en = ch.handled, hu = ch.hungarian, kind = ch.kind, source = ch.source)
@@ -117,10 +115,10 @@ class StreamActivity : ComponentActivity() {
                         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         GlassCapsule(statusText())
                         Spacer(Modifier.weight(1f))
-                        GlassCircleButton(Icons.Filled.CropFree, "Olvasási területek") { panel = "areas" }
+                        GlassCircleButton(Icons.Filled.CropFree, "Zónák") { panel = "areas" }
                         if (store.backgroundEnabled) GlassCircleButton(Icons.Filled.PictureInPictureAlt, "Kép a képben") { enterPip() }
                         GlassCircleButton(Icons.Filled.Edit, "Fordítás javítása") { correctionStart = null; panel = "corrections" }
-                        GlassCircleButton(Icons.Filled.TextFields, "Felirat megjelenése") { panel = "style" }
+                        GlassCircleButton(Icons.Filled.TextFields, "Felirat") { panel = "style" }
                         GlassCircleButton(Icons.Filled.Close, "Kapcsolat bontása") { controller.stop(); finish() }
                     }
 
@@ -136,8 +134,7 @@ class StreamActivity : ComponentActivity() {
                     }
 
                     when (panel) {
-                        "areas" -> AreaEditorScreen(live = { grab() }, preview = { id -> controller.channels.firstOrNull { it.id == id }?.english ?: "" },
-                            detect = { controller.detectRegion(it) }) { panel = null }
+                        "areas" -> AreaEditorScreen(live = { grab() }, preview = { id -> controller.channels.firstOrNull { it.id == id }?.english ?: "" }) { panel = null }
                         "style", "corrections" -> {
                             val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
                             Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().let { if (landscape) it.width(420.dp) else it.fillMaxWidth() }) {

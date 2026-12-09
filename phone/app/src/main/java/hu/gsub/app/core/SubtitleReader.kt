@@ -143,41 +143,6 @@ object SubtitleReader {
         val color = list.firstOrNull { it.speaker != null }?.speaker?.let { dominantColor(frame, it) }
         return Reading(text, list.drop(1).fold(list[0].rect) { a, l -> a.union(l.rect) }, heights[heights.size / 2], rows.size, color, rows)
     }
-
-    /** A felismert szövegsorok helye egy keresési területen belül. */
-    fun textBoxes(frame: Bitmap, region: ScreenRegion): List<NRect> =
-        lines(frame, region, 0.012).filter { word2.containsMatchIn(it.text) }.map { it.rect }
-}
-
-/** A felirat sávjának automatikus megkeresése a képen talált szövegsorokból. */
-object RegionDetector {
-    val searchArea = ScreenRegion(0.08, 0.45, 0.84, 0.53)
-
-    fun detectDialogue(boxes: List<NRect>): ScreenRegion? {
-        val lines = boxes.filter { it.h in 0.012..0.08 && it.w >= 0.04 && abs(it.midX - 0.5) < 0.3 }
-        if (lines.isEmpty()) return null
-        val rows = mutableListOf<NRect>()
-        for (b in lines.sortedBy { it.midY }) {
-            val last = rows.lastOrNull()
-            if (last != null && abs(last.midY - b.midY) < maxOf(last.h, b.h) * 0.6) rows[rows.size - 1] = last.union(b) else rows.add(b)
-        }
-        var split = -1; var bestGap = 0.0
-        for (i in 1 until rows.size) {
-            val gap = rows[i].y - rows[i - 1].maxY
-            val lh = (rows[i].h + rows[i - 1].h) / 2
-            if (gap > lh * 0.9 && gap > bestGap) { bestGap = gap; split = i }
-        }
-        return band(if (split > 0) rows.subList(0, split) else rows, 1)
-    }
-
-    private fun band(rows: List<NRect>, extraLines: Int): ScreenRegion {
-        val u = rows.drop(1).fold(rows[0]) { a, r -> a.union(r) }
-        val lh = rows.sumOf { it.h } / rows.size
-        val width = (u.w + 0.12).coerceIn(0.6, 0.9)
-        val top = u.y - lh * (0.4 + extraLines * 1.3)
-        val bottom = u.maxY + lh * 0.4
-        return ScreenRegion(u.midX - width / 2, top, width, bottom - top).clamped
-    }
 }
 
 /** A legutóbbi játékkép eltárolása, hogy a beállításoknál háttérként látszódjon. */
