@@ -55,6 +55,8 @@ class AppStore(context: Context) {
     /** Kézzel megadott nemek szereplőnként ("m"/"f"), és az eddig hallott szereplők. */
     var speakerGenders by mutableStateOf<Map<String, String>>(emptyMap()); private set
     var knownSpeakers by mutableStateOf<List<String>>(emptyList()); private set
+    /** Szereplőnként kézzel választott hang (a névre szóló hangot, pl. Jason, Lucia, ez nem írja felül). */
+    var speakerVoices by mutableStateOf<Map<String, String>>(emptyMap()); private set
     /** A felolvasás a tévén szóljon (ha a tévé csatlakozik). */
     var voiceOnTV by mutableStateOf(false); private set
 
@@ -84,6 +86,7 @@ class AppStore(context: Context) {
         femaleVoiceId = prefs.getString("femaleVoiceId", "") ?: ""
         decode<Map<String, String>>("speakerGenders")?.let { speakerGenders = it }
         decode<List<String>>("knownSpeakers")?.let { knownSpeakers = it }
+        decode<Map<String, String>>("speakerVoices")?.let { speakerVoices = it }
         voiceOnTV = prefs.getBoolean("voiceOnTV", false)
         decode<List<ReadArea>>("readAreas")?.takeIf { it.isNotEmpty() }?.let { areas = it }
         decode<Map<String, List<ReadArea>>>("gameAreas")?.let { gameAreas = it }
@@ -160,6 +163,10 @@ class AppStore(context: Context) {
         speakerGenders = if (gender == null) speakerGenders - name else speakerGenders + (name to gender); save()
     }
 
+    fun setSpeakerVoice(name: String, voice: String?) {
+        speakerVoices = if (voice == null) speakerVoices - name else speakerVoices + (name to voice); save()
+    }
+
     fun addSpeaker(name: String) {
         if (name !in knownSpeakers) { knownSpeakers = knownSpeakers + name; save() }
     }
@@ -202,6 +209,7 @@ class AppStore(context: Context) {
             .putString("femaleVoiceId", femaleVoiceId)
             .putString("speakerGenders", GSubJson.encodeToString(speakerGenders))
             .putString("knownSpeakers", GSubJson.encodeToString(knownSpeakers))
+            .putString("speakerVoices", GSubJson.encodeToString(speakerVoices))
             .putBoolean("voiceOnTV", voiceOnTV)
             .putString("subtitleStyle", GSubJson.encodeToString(style))
             .putString("gameAreas", GSubJson.encodeToString(gameAreas))

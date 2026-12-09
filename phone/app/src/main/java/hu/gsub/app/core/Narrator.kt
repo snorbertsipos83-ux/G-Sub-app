@@ -31,7 +31,8 @@ data class VoiceInfo(val id: String, val name: String, val gender: String? = nul
 class Narrator(private val context: Context, private val apiKey: String, private val voice: String,
                private val voices: List<VoiceInfo>, private val perSpeaker: Boolean,
                private val maleVoice: String = "", private val femaleVoice: String = "",
-               private val genders: Map<String, String> = emptyMap()) {
+               private val genders: Map<String, String> = emptyMap(),
+               private val speakerVoices: Map<String, String> = emptyMap()) {
     /** Új szereplő név jelzése (a beállításoknál a szereplők listájához). Főszálon hívódik. */
     var onSpeaker: ((String) -> Unit)? = null
     /** Ha megadják és igazat ad vissza, a hang máshol szól (a tévén), nem a telefonon. Főszálon hívódik. */
@@ -70,6 +71,7 @@ class Narrator(private val context: Context, private val apiKey: String, private
         if (!perSpeaker || name.isEmpty()) return voice
         onSpeaker?.let { cb -> main.post { cb(name) } }
         VoiceCast.namedVoice(name, voices)?.let { return it.id }
+        speakerVoices[name]?.takeIf { own -> voices.any { it.id == own } }?.let { return it }
         return when (VoiceCast.gender(name, genders)) {
             "m" -> maleVoice.ifEmpty { voice }
             "f" -> femaleVoice.ifEmpty { voice }

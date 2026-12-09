@@ -135,6 +135,8 @@ final class AppStore: ObservableObject {
     /// Kézzel megadott nemek szereplőnként ("m"/"f"), és az eddig hallott szereplők.
     @Published var speakerGenders: [String: String] = [:] { didSet { save() } }
     @Published var knownSpeakers: [String] = [] { didSet { save() } }
+    /// Szereplőnként kézzel választott hang (a névre szóló hangot, pl. Jason, Lucia, ez nem írja felül).
+    @Published var speakerVoices: [String: String] = [:] { didSet { save() } }
     /// A felolvasás a tévén szóljon (ha a tévé csatlakozik).
     @Published var voiceOnTV = false { didSet { save() } }
 
@@ -164,6 +166,7 @@ final class AppStore: ObservableObject {
         femaleVoiceId = defaults.string(forKey: "femaleVoiceId") ?? ""
         speakerGenders = (defaults.dictionary(forKey: "speakerGenders") as? [String: String]) ?? [:]
         knownSpeakers = defaults.stringArray(forKey: "knownSpeakers") ?? []
+        speakerVoices = (defaults.dictionary(forKey: "speakerVoices") as? [String: String]) ?? [:]
         voiceOnTV = defaults.bool(forKey: "voiceOnTV")
         if defaults.object(forKey: "backgroundEnabled") != nil { backgroundEnabled = defaults.bool(forKey: "backgroundEnabled") }
         if let data = defaults.data(forKey: "readAreas"),
@@ -250,6 +253,7 @@ final class AppStore: ObservableObject {
         defaults.set(femaleVoiceId, forKey: "femaleVoiceId")
         defaults.set(speakerGenders, forKey: "speakerGenders")
         defaults.set(knownSpeakers, forKey: "knownSpeakers")
+        defaults.set(speakerVoices, forKey: "speakerVoices")
         defaults.set(voiceOnTV, forKey: "voiceOnTV")
         defaults.set(try? JSONEncoder().encode(style), forKey: "subtitleStyle")
         defaults.set(try? JSONEncoder().encode(gameAreas), forKey: "gameAreas")

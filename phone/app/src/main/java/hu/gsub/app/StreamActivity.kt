@@ -177,7 +177,7 @@ class StreamActivity : ComponentActivity() {
         val voiceKey = store.key("elevenlabs")
         controller.narrator = if (store.voiceEnabled && voiceKey.isNotEmpty() && store.voiceId.isNotEmpty())
             hu.gsub.app.core.Narrator(this, voiceKey, store.voiceId, store.voiceList, store.voicePerSpeaker,
-                store.maleVoiceId, store.femaleVoiceId, store.speakerGenders).apply {
+                store.maleVoiceId, store.femaleVoiceId, store.speakerGenders, store.speakerVoices).apply {
                 onSpeaker = { store.addSpeaker(it) }
                 if (store.voiceOnTV) output = { App.tv.sendAudio(it) }
             } else null

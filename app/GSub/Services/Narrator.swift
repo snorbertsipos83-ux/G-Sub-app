@@ -20,6 +20,7 @@ final class Narrator: NSObject, AVAudioPlayerDelegate {
     private let maleVoice: String
     private let femaleVoice: String
     private let genders: [String: String]
+    private let speakerVoices: [String: String]
     /// Új szereplő név jelzése (a beállításoknál a szereplők listájához).
     var onSpeaker: (@MainActor (String) -> Void)?
     /// Ha megadják és igazat ad vissza, a hang máshol szól (a tévén), nem a telefonon.
@@ -31,7 +32,8 @@ final class Narrator: NSObject, AVAudioPlayerDelegate {
     private var lastSpoken = ""
 
     init(apiKey: String, voice: String, voices: [VoiceInfo], perSpeaker: Bool,
-         maleVoice: String = "", femaleVoice: String = "", genders: [String: String] = [:]) {
+         maleVoice: String = "", femaleVoice: String = "", genders: [String: String] = [:], speakerVoices: [String: String] = [:]) {
+        self.speakerVoices = speakerVoices
         self.apiKey = apiKey
         self.voice = voice
         self.voices = voices
@@ -67,6 +69,7 @@ final class Narrator: NSObject, AVAudioPlayerDelegate {
         guard perSpeaker, !name.isEmpty else { return voice }
         if let report = onSpeaker { Task { @MainActor in report(name) } }
         if let named = VoiceCast.namedVoice(for: name, in: voices) { return named.id }
+        if let own = speakerVoices[name], voices.contains(where: { $0.id == own }) { return own }
         switch VoiceCast.gender(of: name, overrides: genders) {
         case .male: return maleVoice.isEmpty ? voice : maleVoice
         case .female: return femaleVoice.isEmpty ? voice : femaleVoice

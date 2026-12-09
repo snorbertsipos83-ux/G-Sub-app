@@ -200,6 +200,14 @@ struct SpeakerVoicesView: View {
                             Text(voiceName(for: name)).font(.footnote).foregroundStyle(.secondary)
                         }
                         if VoiceCast.namedVoice(for: name, in: store.voiceList) == nil {
+                            Picker("Hang", selection: Binding(
+                                get: { store.speakerVoices[name] ?? "" },
+                                set: { store.speakerVoices[name] = $0.isEmpty ? nil : $0 })) {
+                                Text("A neme szerint").tag("")
+                                ForEach(store.voiceList) { Text($0.name).tag($0.id) }
+                            }
+                            .pickerStyle(.menu)
+                            if store.speakerVoices[name] == nil {
                             Picker("Nem", selection: Binding(
                                 get: { store.speakerGenders[name] ?? "" },
                                 set: { store.speakerGenders[name] = $0.isEmpty ? nil : $0 })) {
@@ -208,12 +216,13 @@ struct SpeakerVoicesView: View {
                                 Text("Nő").tag("f")
                             }
                             .pickerStyle(.segmented)
+                            }
                         }
                     }
                 }
                 .onDelete { store.knownSpeakers.remove(atOffsets: $0) }
             } footer: {
-                Text("A saját nevével egyező hangot kapó szereplőnél nincs mit állítani. A többieknél a „Magától” a név alapján dönt; ha téved, állítsd át Férfira vagy Nőre.")
+                Text("Akinek a nevével egyező hang van a fiókodban (pl. Jason, Lucia), az mindig azon a hangon beszél, ezt nem lehet átállítani. A többieknek egyesével választhatsz saját hangot; ha „A neme szerint” marad, a többi férfi vagy női hangot kapja (a „Magától” a név alapján dönti el a nemét).")
             }
             }
             .listRowBackground(GlassRowBackground())
@@ -224,6 +233,7 @@ struct SpeakerVoicesView: View {
 
     private func voiceName(for name: String) -> String {
         if let named = VoiceCast.namedVoice(for: name, in: store.voiceList) { return named.name }
+        if let own = store.speakerVoices[name], let v = store.voiceList.first(where: { $0.id == own }) { return v.name }
         let id: String
         switch VoiceCast.gender(of: name, overrides: store.speakerGenders) {
         case .male: id = store.maleVoiceId.isEmpty ? store.voiceId : store.maleVoiceId

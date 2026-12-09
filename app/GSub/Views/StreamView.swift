@@ -160,7 +160,7 @@ struct StreamView: View {
         let voiceKey = Keychain.get("elevenlabs")
         let narrator = store.voiceEnabled && !voiceKey.isEmpty && !store.voiceId.isEmpty
             ? Narrator(apiKey: voiceKey, voice: store.voiceId, voices: store.voiceList, perSpeaker: store.voicePerSpeaker,
-                       maleVoice: store.maleVoiceId, femaleVoice: store.femaleVoiceId, genders: store.speakerGenders)
+                       maleVoice: store.maleVoiceId, femaleVoice: store.femaleVoiceId, genders: store.speakerGenders, speakerVoices: store.speakerVoices)
             : nil
         narrator?.onSpeaker = { [store] name in
             if !store.knownSpeakers.contains(name) { store.knownSpeakers.append(name) }

@@ -153,13 +153,22 @@ fun AISettingsScreen(back: () -> Unit) {
             voiceMessage?.let { TextRow(it, GColors.secondary, 13) }
         }
         if (store.voicePerSpeaker && store.knownSpeakers.isNotEmpty()) section("Szereplők",
-            "A saját nevével egyező hangot kapó szereplőnél (pl. Jason, Lucia) nincs mit állítani. A többieknél a „Magától” a név alapján dönt; ha téved, állítsd át Férfira vagy Nőre. Egy szereplőnek mindig csak egy hangja van.") {
+            "Akinek a nevével egyező hang van a fiókodban (pl. Jason, Lucia), az mindig azon a hangon beszél, ezt nem lehet átállítani. A többieknek egyesével választhatsz saját hangot; ha „A neme szerint” marad, a többi férfi vagy női hangot kapja (a „Magától” a név alapján dönti el a nemét). Egy szereplőnek mindig csak egy hangja van.") {
             store.knownSpeakers.forEach { name ->
                 val named = hu.gsub.app.core.VoiceCast.namedVoice(name, store.voiceList)
                 val g = hu.gsub.app.core.VoiceCast.gender(name, store.speakerGenders)
-                val id = named?.id ?: when (g) { "m" -> store.maleVoiceId.ifEmpty { store.voiceId }; "f" -> store.femaleVoiceId.ifEmpty { store.voiceId }; else -> store.voiceId }
+                val own = store.speakerVoices[name]?.takeIf { o -> store.voiceList.any { it.id == o } }
+                val id = named?.id ?: own ?: when (g) { "m" -> store.maleVoiceId.ifEmpty { store.voiceId }; "f" -> store.femaleVoiceId.ifEmpty { store.voiceId }; else -> store.voiceId }
                 TextRow("${name.replaceFirstChar { it.uppercase() }} – ${store.voiceList.firstOrNull { it.id == id }?.name ?: "alap hang"}", Color.White, 15)
-                if (named == null) SegmentedRow(listOf("", "m", "f"), store.speakerGenders[name] ?: "",
+                if (named == null) Box {
+                    var open by remember { mutableStateOf(false) }
+                    NavRow("Hangja", own?.let { o -> store.voiceList.first { it.id == o }.name } ?: "A neme szerint") { open = true }
+                    DropdownMenu(open, { open = false }) {
+                        DropdownMenuItem(text = { Text("A neme szerint") }, onClick = { store.setSpeakerVoice(name, null); open = false })
+                        store.voiceList.forEach { v -> DropdownMenuItem(text = { Text(v.name) }, onClick = { store.setSpeakerVoice(name, v.id); open = false }) }
+                    }
+                }
+                if (named == null && own == null) SegmentedRow(listOf("", "m", "f"), store.speakerGenders[name] ?: "",
                     { when (it) { "m" -> "Férfi"; "f" -> "Nő"; else -> "Magától" } }) { store.setSpeakerGender(name, it.ifEmpty { null }) }
             }
         }
