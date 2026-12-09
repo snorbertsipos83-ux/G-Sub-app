@@ -125,11 +125,11 @@ final class SubtitleBurner {
                     .font: font, .foregroundColor: line.color, .paragraphStyle: paragraph,
                 ])
                 let pad = font.pointSize * 0.35
-                let width = min(size.width - 2 * pad, line.custom.map { $0.width * size.width } ?? maxWidth)
+                let width: CGFloat = min(size.width - 2 * pad, line.custom.map { CGFloat($0.width) * size.width } ?? maxWidth)
                 let bounds = attributed.boundingRect(with: CGSize(width: max(1, width), height: .greatestFiniteMagnitude),
                                                      options: [.usesLineFragmentOrigin], context: nil).integral
-                let center = line.custom?.x ?? line.original?.midX ?? 0.5
-                let anchor = line.custom.map { ($0.y + 0.04) * size.height }
+                let center: CGFloat = line.custom.map { CGFloat($0.x) } ?? line.original.map { $0.midX } ?? 0.5
+                let anchor: CGFloat = line.custom.map { CGFloat($0.y + 0.04) * size.height }
                     ?? line.original.map { ($0.maxY + 0.005) * size.height } ?? bottom
                 let boxWidth = bounds.width + pad * 2
                 let boxHeight = bounds.height + pad * 2
