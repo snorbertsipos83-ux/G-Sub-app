@@ -152,9 +152,13 @@ enum NarratorError: LocalizedError {
     case http(Int, String)
     var errorDescription: String? {
         switch self {
-        case .http(401, _): return "Érvénytelen ElevenLabs API-kulcs."
         case .http(let code, let body):
+            if body.contains("missing_permissions") {
+                return "Az ElevenLabs-kulcsnak nincs ehhez joga. Az elevenlabs.io oldalon az API Keys résznél a kulcsnál engedélyezd a „Text to Speech” és a „Voices” (olvasás) hozzáférést, vagy készíts új kulcsot teljes hozzáféréssel."
+            }
             if body.contains("quota") || body.contains("credits") { return "Elfogyott az ElevenLabs keret (kredit)." }
+            if body.contains("unusual_activity") { return "Az ElevenLabs szokatlan forgalom miatt letiltotta az ingyenes kulcsot (pl. VPN miatt). Ingyenes fióknál VPN nélkül, vagy fizetős csomaggal működik." }
+            if code == 401 { return "Az ElevenLabs nem fogadta el a kulcsot (HTTP 401). \(body.prefix(140))" }
             if code == 0 { return "Nincs kapcsolat az ElevenLabs szerverével." }
             return "Az ElevenLabs hibát jelzett (HTTP \(code)). \(body.prefix(140))"
         }

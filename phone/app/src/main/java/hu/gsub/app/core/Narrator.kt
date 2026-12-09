@@ -146,8 +146,10 @@ class Narrator(private val context: Context, private val apiKey: String, private
         }
 
         private fun errorText(code: Int, body: String) = when {
-            code == 401 -> "Érvénytelen ElevenLabs API-kulcs."
+            body.contains("missing_permissions") -> "Az ElevenLabs-kulcsnak nincs ehhez joga. Az elevenlabs.io oldalon az API Keys résznél a kulcsnál engedélyezd a „Text to Speech” és a „Voices” (olvasás) hozzáférést, vagy készíts új kulcsot teljes hozzáféréssel."
             body.contains("quota") || body.contains("credits") -> "Elfogyott az ElevenLabs keret (kredit)."
+            body.contains("unusual_activity") -> "Az ElevenLabs szokatlan forgalom miatt letiltotta az ingyenes kulcsot (pl. VPN miatt). Ingyenes fióknál VPN nélkül, vagy fizetős csomaggal működik."
+            code == 401 -> "Az ElevenLabs nem fogadta el a kulcsot (HTTP 401). ${body.take(140)}"
             else -> "Az ElevenLabs hibát jelzett (HTTP $code). ${body.take(140)}"
         }
     }
