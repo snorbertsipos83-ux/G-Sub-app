@@ -129,6 +129,14 @@ final class AppStore: ObservableObject {
     @Published var voiceId = "" { didSet { save() } }
     @Published var voiceList: [VoiceInfo] = [] { didSet { save() } }
     @Published var voicePerSpeaker = true { didSet { save() } }
+    /// A többi férfi / női szereplő hangja (akinek nincs saját, névre szóló hangja).
+    @Published var maleVoiceId = "" { didSet { save() } }
+    @Published var femaleVoiceId = "" { didSet { save() } }
+    /// Kézzel megadott nemek szereplőnként ("m"/"f"), és az eddig hallott szereplők.
+    @Published var speakerGenders: [String: String] = [:] { didSet { save() } }
+    @Published var knownSpeakers: [String] = [] { didSet { save() } }
+    /// A felolvasás a tévén szóljon (ha a tévé csatlakozik).
+    @Published var voiceOnTV = false { didSet { save() } }
 
     private let defaults = UserDefaults.standard
     private var loading = true
@@ -152,6 +160,11 @@ final class AppStore: ObservableObject {
         voiceId = defaults.string(forKey: "voiceId") ?? ""
         if defaults.object(forKey: "voicePerSpeaker") != nil { voicePerSpeaker = defaults.bool(forKey: "voicePerSpeaker") }
         if let data = defaults.data(forKey: "voiceList"), let value = try? JSONDecoder().decode([VoiceInfo].self, from: data) { voiceList = value }
+        maleVoiceId = defaults.string(forKey: "maleVoiceId") ?? ""
+        femaleVoiceId = defaults.string(forKey: "femaleVoiceId") ?? ""
+        speakerGenders = (defaults.dictionary(forKey: "speakerGenders") as? [String: String]) ?? [:]
+        knownSpeakers = defaults.stringArray(forKey: "knownSpeakers") ?? []
+        voiceOnTV = defaults.bool(forKey: "voiceOnTV")
         if defaults.object(forKey: "backgroundEnabled") != nil { backgroundEnabled = defaults.bool(forKey: "backgroundEnabled") }
         if let data = defaults.data(forKey: "readAreas"),
            let value = try? JSONDecoder().decode([ReadArea].self, from: data), !value.isEmpty { areas = value }
@@ -233,6 +246,11 @@ final class AppStore: ObservableObject {
         defaults.set(voiceId, forKey: "voiceId")
         defaults.set(voicePerSpeaker, forKey: "voicePerSpeaker")
         defaults.set(try? JSONEncoder().encode(voiceList), forKey: "voiceList")
+        defaults.set(maleVoiceId, forKey: "maleVoiceId")
+        defaults.set(femaleVoiceId, forKey: "femaleVoiceId")
+        defaults.set(speakerGenders, forKey: "speakerGenders")
+        defaults.set(knownSpeakers, forKey: "knownSpeakers")
+        defaults.set(voiceOnTV, forKey: "voiceOnTV")
         defaults.set(try? JSONEncoder().encode(style), forKey: "subtitleStyle")
         defaults.set(try? JSONEncoder().encode(gameAreas), forKey: "gameAreas")
     }

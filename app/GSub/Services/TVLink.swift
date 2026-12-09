@@ -232,6 +232,13 @@ final class TVLink: ObservableObject {
         return item
     }
 
+    /// Felolvasott mondat lejátszása a tévén (mp3). Igaz, ha elküldtük.
+    func sendAudio(_ data: Data) -> Bool {
+        guard status == .connected else { return false }
+        sendRaw(["type": "audio", "data": data.base64EncodedString()])
+        return true
+    }
+
     private func sendRaw(_ object: [String: Any]) {
         guard let data = try? JSONSerialization.data(withJSONObject: object) else { return }
         connection?.send(content: data + Data([10]), completion: .contentProcessed { _ in })

@@ -172,6 +172,13 @@ class TvLink(context: Context) {
 
     fun clear() { lastSent = null; sendRaw("{\"type\":\"clear\"}") }
 
+    /** Felolvasott mondat lejátszása a tévén (mp3). Igaz, ha elküldtük. */
+    fun sendAudio(data: ByteArray): Boolean {
+        if (status != Status.Connected) return false
+        sendRaw("{\"type\":\"audio\",\"data\":\"" + android.util.Base64.encodeToString(data, android.util.Base64.NO_WRAP) + "\"}")
+        return true
+    }
+
     private val stopTestRunnable = Runnable { stopTest() }
 
     fun sendTest(style: SubtitleStyle, areas: List<ReadArea>) {

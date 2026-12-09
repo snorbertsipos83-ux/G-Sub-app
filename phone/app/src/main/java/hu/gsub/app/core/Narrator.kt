@@ -22,14 +22,21 @@ import java.net.URL
 import java.security.MessageDigest
 
 @Serializable
-data class VoiceInfo(val id: String, val name: String)
+data class VoiceInfo(val id: String, val name: String, val gender: String? = null)
 
 /**
  * Magyar hangos felolvasás (szinkron) az ElevenLabs szolgáltatással.
  * A már egyszer felolvasott mondatokat elmenti, így azok ismétlésnél nem kerülnek újra pénzbe.
  */
 class Narrator(private val context: Context, private val apiKey: String, private val voice: String,
-               private val voices: List<String>, private val perSpeaker: Boolean) {
+               private val voices: List<VoiceInfo>, private val perSpeaker: Boolean,
+               private val maleVoice: String = "", private val femaleVoice: String = "",
+               private val genders: Map<String, String> = emptyMap()) {
+    /** Új szereplő név jelzése (a beállításoknál a szereplők listájához). Főszálon hívódik. */
+    var onSpeaker: ((String) -> Unit)? = null
+    /** Ha megadják és igazat ad vissza, a hang máshol szól (a tévén), nem a telefonon. Főszálon hívódik. */
+    var output: ((ByteArray) -> Boolean)? = null
+    private var remoteWait: Runnable? = null
     private val main = Handler(Looper.getMainLooper())
     private var player: MediaPlayer? = null
     private var pending: Pair<String, String>? = null
@@ -45,23 +52,29 @@ class Narrator(private val context: Context, private val apiKey: String, private
         lastSpoken = text
         val chosen = voiceFor(speaker)
         if (chosen.isEmpty()) return
-        if (busy || player?.isPlaying == true) { pending = text to chosen; return }
+        if (busy || player?.isPlaying == true || remoteWait != null) { pending = text to chosen; return }
         play(text, chosen)
     }
 
     fun stop() {
         stopped = true
         pending = null
+        remoteWait?.let { main.removeCallbacks(it) }; remoteWait = null
         runCatching { player?.stop(); player?.release() }
         player = null
     }
 
+    /** Egy szereplőnek mindig ugyanaz az egy hangja van (lásd VoiceCast). */
     private fun voiceFor(speaker: String): String {
-        val name = speaker.replace(":", "").trim().lowercase()
-        if (!perSpeaker || name.isEmpty() || voices.size < 2) return voice
-        var hash = 5381L
-        for (b in name.toByteArray()) hash = (hash * 33 + (b.toInt() and 0xff)) and 0xffffffffL
-        return voices[(hash % voices.size).toInt()]
+        val name = VoiceCast.key(speaker)
+        if (!perSpeaker || name.isEmpty()) return voice
+        onSpeaker?.let { cb -> main.post { cb(name) } }
+        VoiceCast.namedVoice(name, voices)?.let { return it.id }
+        return when (VoiceCast.gender(name, genders)) {
+            "m" -> maleVoice.ifEmpty { voice }
+            "f" -> femaleVoice.ifEmpty { voice }
+            else -> voice
+        }
     }
 
     private fun play(text: String, voice: String) {
@@ -72,6 +85,18 @@ class Narrator(private val context: Context, private val apiKey: String, private
                 busy = false
                 if (stopped) return@post
                 if (file == null) { next(); return@post }
+                val out = output
+                if (out != null && runCatching { out(file.readBytes()) }.getOrDefault(false)) {
+                    // A tévén szól: annyit várunk, amilyen hosszú a mondat, utána jöhet a következő.
+                    val length = runCatching {
+                        val r = android.media.MediaMetadataRetriever(); r.setDataSource(file.absolutePath)
+                        val ms = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull(); r.release(); ms
+                    }.getOrNull() ?: 3000L
+                    val wait = Runnable { remoteWait = null; next() }
+                    remoteWait = wait
+                    main.postDelayed(wait, length + 200)
+                    return@post
+                }
                 runCatching { player?.release() }
                 player = MediaPlayer().apply {
                     setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
@@ -132,7 +157,8 @@ class Narrator(private val context: Context, private val apiKey: String, private
                 (json["voices"] as? JsonArray)?.mapNotNull { v ->
                     val o = v as? JsonObject ?: return@mapNotNull null
                     val id = o["voice_id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-                    VoiceInfo(id, o["name"]?.jsonPrimitive?.contentOrNull ?: id)
+                    val gender = (o["labels"] as? JsonObject)?.get("gender")?.jsonPrimitive?.contentOrNull?.lowercase()
+                    VoiceInfo(id, o["name"]?.jsonPrimitive?.contentOrNull ?: id, gender)
                 } ?: emptyList()
             } finally { conn.disconnect() }
         }

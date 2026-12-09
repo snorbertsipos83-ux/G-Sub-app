@@ -67,6 +67,26 @@ struct AISettingsView: View {
                         ForEach(store.voiceList) { Text($0.name).tag($0.id) }
                     }
                     Toggle("Szereplőnként más-más hang", isOn: $store.voicePerSpeaker)
+                    if store.voicePerSpeaker {
+                        Picker("Többi férfi szereplő", selection: $store.maleVoiceId) {
+                            Text("Az alap hang").tag("")
+                            ForEach(store.voiceList) { Text($0.name).tag($0.id) }
+                        }
+                        Picker("Többi női szereplő", selection: $store.femaleVoiceId) {
+                            Text("Az alap hang").tag("")
+                            ForEach(store.voiceList) { Text($0.name).tag($0.id) }
+                        }
+                        NavigationLink {
+                            SpeakerVoicesView()
+                        } label: {
+                            HStack {
+                                Text("Szereplők")
+                                Spacer()
+                                Text("\(store.knownSpeakers.count)").foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    Toggle("Felolvasás a tévén", isOn: $store.voiceOnTV)
                     Button {
                         testVoice()
                     } label: {
@@ -82,7 +102,7 @@ struct AISettingsView: View {
             } header: {
                 Text("Magyar hang (ElevenLabs)")
             } footer: {
-                Text("Játék közben a párbeszéd magyar fordítását felolvassa a telefon (vagy a hozzá kapcsolt fülhallgató/hangszóró). A kulcsot az elevenlabs.io oldalon, a profilodnál, az API Keys résznél találod. A felolvasás az ElevenLabs-kreditjeidből megy; a már egyszer felolvasott mondatokat a telefon elmenti, azok ismétlésnél ingyenesek. Szereplőnként más hangnál a betöltött hangok közül mindenki kap egy sajátot.")
+                Text("Játék közben a párbeszéd magyar fordítását felolvassa a telefon (vagy a hozzá kapcsolt fülhallgató/hangszóró). A kulcsot az elevenlabs.io oldalon, a profilodnál, az API Keys résznél találod. A felolvasás az ElevenLabs-kreditjeidből megy; a már egyszer felolvasott mondatokat a telefon elmenti, azok ismétlésnél ingyenesek. Szereplőnként: akinek a nevével egyező hang van a fiókodban (pl. „Jason”, „Lucia”), mindig azon a hangon beszél; a többi férfi és női szereplő a fent választott férfi, illetve női hangon. Egy szereplőnek mindig csak egy hangja van. „Felolvasás a tévén”: ha a tévés app csatlakozik, a hang a tévén szól, nem a telefonon.")
             }
 
             Section {
@@ -115,6 +135,14 @@ struct AISettingsView: View {
                 await MainActor.run {
                     store.voiceList = list
                     if !list.contains(where: { $0.id == store.voiceId }) { store.voiceId = list.first?.id ?? "" }
+                    // A többi férfi/női szereplőnek alapból egy olyan hang, ami nem egy konkrét szereplőé.
+                    let named = Set(store.knownSpeakers.compactMap { VoiceCast.namedVoice(for: $0, in: list)?.id })
+                    if !list.contains(where: { $0.id == store.maleVoiceId }) {
+                        store.maleVoiceId = list.first { $0.gender == "male" && !named.contains($0.id) && VoiceCast.namedVoice(for: "jason", in: [$0]) == nil }?.id ?? ""
+                    }
+                    if !list.contains(where: { $0.id == store.femaleVoiceId }) {
+                        store.femaleVoiceId = list.first { $0.gender == "female" && !named.contains($0.id) && VoiceCast.namedVoice(for: "lucia", in: [$0]) == nil }?.id ?? ""
+                    }
                     voiceMessage = list.isEmpty ? "Nem találtam hangot a fiókodban." : "\(list.count) hang betöltve."
                     voiceLoading = false
                 }
@@ -148,5 +176,60 @@ struct AISettingsView: View {
             }
             testing = false
         }
+    }
+}
+
+
+/// Az eddig hallott szereplők: kinek melyik hang jut, és a nemük kézzel is megadható.
+struct SpeakerVoicesView: View {
+    @EnvironmentObject private var store: AppStore
+
+    var body: some View {
+        Form {
+            Group {
+            Section {
+                if store.knownSpeakers.isEmpty {
+                    Text("Még nem hallottunk szereplőt. Játék közben, felolvasással, a megszólaló szereplők ide kerülnek.")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(store.knownSpeakers, id: \.self) { name in
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(name.capitalized).font(.headline)
+                            Spacer()
+                            Text(voiceName(for: name)).font(.footnote).foregroundStyle(.secondary)
+                        }
+                        if VoiceCast.namedVoice(for: name, in: store.voiceList) == nil {
+                            Picker("Nem", selection: Binding(
+                                get: { store.speakerGenders[name] ?? "" },
+                                set: { store.speakerGenders[name] = $0.isEmpty ? nil : $0 })) {
+                                Text("Magától").tag("")
+                                Text("Férfi").tag("m")
+                                Text("Nő").tag("f")
+                            }
+                            .pickerStyle(.segmented)
+                        }
+                    }
+                }
+                .onDelete { store.knownSpeakers.remove(atOffsets: $0) }
+            } footer: {
+                Text("A saját nevével egyező hangot kapó szereplőnél nincs mit állítani. A többieknél a „Magától” a név alapján dönt; ha téved, állítsd át Férfira vagy Nőre.")
+            }
+            }
+            .listRowBackground(GlassRowBackground())
+        }
+        .navigationTitle("Szereplők")
+        .gsubForm()
+    }
+
+    private func voiceName(for name: String) -> String {
+        if let named = VoiceCast.namedVoice(for: name, in: store.voiceList) { return named.name }
+        let id: String
+        switch VoiceCast.gender(of: name, overrides: store.speakerGenders) {
+        case .male: id = store.maleVoiceId.isEmpty ? store.voiceId : store.maleVoiceId
+        case .female: id = store.femaleVoiceId.isEmpty ? store.voiceId : store.femaleVoiceId
+        case nil: id = store.voiceId
+        }
+        return store.voiceList.first { $0.id == id }?.name ?? "alap hang"
     }
 }

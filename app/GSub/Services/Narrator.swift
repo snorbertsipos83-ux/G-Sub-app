@@ -6,6 +6,8 @@ import CryptoKit
 struct VoiceInfo: Codable, Hashable, Identifiable {
     var id: String
     var name: String
+    /// Az ElevenLabs szerinti nem ("male"/"female"), ha meg van adva.
+    var gender: String? = nil
 }
 
 /// Magyar hangos felolvasás (szinkron) az ElevenLabs szolgáltatással.
@@ -13,18 +15,30 @@ struct VoiceInfo: Codable, Hashable, Identifiable {
 final class Narrator: NSObject, AVAudioPlayerDelegate {
     private let apiKey: String
     private let voice: String
-    private let voices: [String]
+    private let voices: [VoiceInfo]
     private let perSpeaker: Bool
+    private let maleVoice: String
+    private let femaleVoice: String
+    private let genders: [String: String]
+    /// Új szereplő név jelzése (a beállításoknál a szereplők listájához).
+    var onSpeaker: (@MainActor (String) -> Void)?
+    /// Ha megadják és igazat ad vissza, a hang máshol szól (a tévén), nem a telefonon.
+    var output: (@MainActor (Data) -> Bool)?
+    private var remoteTimer: DispatchWorkItem?
     private var player: AVAudioPlayer?
     private var pending: (text: String, voice: String)?
     private var busy = false
     private var lastSpoken = ""
 
-    init(apiKey: String, voice: String, voices: [String], perSpeaker: Bool) {
+    init(apiKey: String, voice: String, voices: [VoiceInfo], perSpeaker: Bool,
+         maleVoice: String = "", femaleVoice: String = "", genders: [String: String] = [:]) {
         self.apiKey = apiKey
         self.voice = voice
         self.voices = voices
         self.perSpeaker = perSpeaker
+        self.maleVoice = maleVoice
+        self.femaleVoice = femaleVoice
+        self.genders = genders
     }
 
     /// A mondat felolvasása. Ha épp beszél, a legújabb mondat vár a sorára (a régebbiek kimaradnak, hogy ne csússzon el).
@@ -35,23 +49,29 @@ final class Narrator: NSObject, AVAudioPlayerDelegate {
         lastSpoken = text
         let chosen = voiceFor(speaker: speaker)
         guard !chosen.isEmpty else { return }
-        if busy || player?.isPlaying == true { pending = (text, chosen); return }
+        if busy || player?.isPlaying == true || remoteTimer != nil { pending = (text, chosen); return }
         play(text, voice: chosen)
     }
 
     func stop() {
         pending = nil
+        remoteTimer?.cancel()
+        remoteTimer = nil
         player?.stop()
         player = nil
     }
 
+    /// Egy szereplőnek mindig ugyanaz az egy hangja van (lásd VoiceCast).
     private func voiceFor(speaker: String) -> String {
-        let name = speaker.replacingOccurrences(of: ":", with: "").trimmingCharacters(in: .whitespaces).lowercased()
-        guard perSpeaker, !name.isEmpty, voices.count > 1 else { return voice }
-        // Ugyanaz a szereplő mindig ugyanazt a hangot kapja.
-        var hash: UInt32 = 5381
-        for b in name.utf8 { hash = (hash &* 33) &+ UInt32(b) }
-        return voices[Int(hash % UInt32(voices.count))]
+        let name = VoiceCast.key(speaker)
+        guard perSpeaker, !name.isEmpty else { return voice }
+        if let report = onSpeaker { Task { @MainActor in report(name) } }
+        if let named = VoiceCast.namedVoice(for: name, in: voices) { return named.id }
+        switch VoiceCast.gender(of: name, overrides: genders) {
+        case .male: return maleVoice.isEmpty ? voice : maleVoice
+        case .female: return femaleVoice.isEmpty ? voice : femaleVoice
+        case nil: return voice
+        }
     }
 
     private func play(_ text: String, voice: String) {
@@ -61,7 +81,13 @@ final class Narrator: NSObject, AVAudioPlayerDelegate {
             let data = try? await Self.audio(text: text, voice: voice, apiKey: self.apiKey)
             await MainActor.run {
                 self.busy = false
-                if let data, let player = try? AVAudioPlayer(data: data) {
+                if let data, let output = self.output, output(data) {
+                    // A tévén szól: annyit várunk, amilyen hosszú a mondat, utána jöhet a következő.
+                    let length = (try? AVAudioPlayer(data: data))?.duration ?? 3
+                    let work = DispatchWorkItem { [weak self] in self?.remoteTimer = nil; self?.next() }
+                    self.remoteTimer = work
+                    DispatchQueue.main.asyncAfter(deadline: .now() + length + 0.2, execute: work)
+                } else if let data, let player = try? AVAudioPlayer(data: data) {
                     let session = AVAudioSession.sharedInstance()
                     if session.category != .playback { try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers]) }
                     try? session.setActive(true)
@@ -131,7 +157,8 @@ final class Narrator: NSObject, AVAudioPlayerDelegate {
         let list = (json?["voices"] as? [[String: Any]]) ?? []
         return list.compactMap { v in
             guard let id = v["voice_id"] as? String, let name = v["name"] as? String else { return nil }
-            return VoiceInfo(id: id, name: name)
+            let gender = ((v["labels"] as? [String: Any])?["gender"] as? String)?.lowercased()
+            return VoiceInfo(id: id, name: name, gender: gender)
         }
     }
 

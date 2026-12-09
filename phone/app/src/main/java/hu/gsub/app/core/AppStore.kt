@@ -49,6 +49,14 @@ class AppStore(context: Context) {
     var voiceId by mutableStateOf(""); private set
     var voiceList by mutableStateOf<List<VoiceInfo>>(emptyList()); private set
     var voicePerSpeaker by mutableStateOf(true); private set
+    /** A többi férfi / női szereplő hangja (akinek nincs saját, névre szóló hangja). */
+    var maleVoiceId by mutableStateOf(""); private set
+    var femaleVoiceId by mutableStateOf(""); private set
+    /** Kézzel megadott nemek szereplőnként ("m"/"f"), és az eddig hallott szereplők. */
+    var speakerGenders by mutableStateOf<Map<String, String>>(emptyMap()); private set
+    var knownSpeakers by mutableStateOf<List<String>>(emptyList()); private set
+    /** A felolvasás a tévén szóljon (ha a tévé csatlakozik). */
+    var voiceOnTV by mutableStateOf(false); private set
 
     init {
         prefs.getString("psnAccountId", null)?.let { b ->
@@ -72,6 +80,11 @@ class AppStore(context: Context) {
         voiceId = prefs.getString("voiceId", "") ?: ""
         voicePerSpeaker = prefs.getBoolean("voicePerSpeaker", true)
         decode<List<VoiceInfo>>("voiceList")?.let { voiceList = it }
+        maleVoiceId = prefs.getString("maleVoiceId", "") ?: ""
+        femaleVoiceId = prefs.getString("femaleVoiceId", "") ?: ""
+        decode<Map<String, String>>("speakerGenders")?.let { speakerGenders = it }
+        decode<List<String>>("knownSpeakers")?.let { knownSpeakers = it }
+        voiceOnTV = prefs.getBoolean("voiceOnTV", false)
         decode<List<ReadArea>>("readAreas")?.takeIf { it.isNotEmpty() }?.let { areas = it }
         decode<Map<String, List<ReadArea>>>("gameAreas")?.let { gameAreas = it }
         decode<SubtitleStyle>("subtitleStyle")?.let { style = it }
@@ -137,8 +150,22 @@ class AppStore(context: Context) {
         tvEnabled = enabled; tvHost = host; tvServiceName = service; tvCode = code; save()
     }
 
-    fun updateVoice(enabled: Boolean = voiceEnabled, id: String = voiceId, list: List<VoiceInfo> = voiceList, perSpeaker: Boolean = voicePerSpeaker) {
-        voiceEnabled = enabled; voiceId = id; voiceList = list; voicePerSpeaker = perSpeaker; save()
+    fun updateVoice(enabled: Boolean = voiceEnabled, id: String = voiceId, list: List<VoiceInfo> = voiceList, perSpeaker: Boolean = voicePerSpeaker,
+                    male: String = maleVoiceId, female: String = femaleVoiceId, onTV: Boolean = voiceOnTV) {
+        voiceEnabled = enabled; voiceId = id; voiceList = list; voicePerSpeaker = perSpeaker
+        maleVoiceId = male; femaleVoiceId = female; voiceOnTV = onTV; save()
+    }
+
+    fun setSpeakerGender(name: String, gender: String?) {
+        speakerGenders = if (gender == null) speakerGenders - name else speakerGenders + (name to gender); save()
+    }
+
+    fun addSpeaker(name: String) {
+        if (name !in knownSpeakers) { knownSpeakers = knownSpeakers + name; save() }
+    }
+
+    fun removeSpeaker(name: String) {
+        knownSpeakers = knownSpeakers - name; save()
     }
 
     // API-kulcsok (titkosítva, csak ezen a telefonon)
@@ -171,6 +198,11 @@ class AppStore(context: Context) {
             .putString("voiceId", voiceId)
             .putBoolean("voicePerSpeaker", voicePerSpeaker)
             .putString("voiceList", GSubJson.encodeToString(voiceList))
+            .putString("maleVoiceId", maleVoiceId)
+            .putString("femaleVoiceId", femaleVoiceId)
+            .putString("speakerGenders", GSubJson.encodeToString(speakerGenders))
+            .putString("knownSpeakers", GSubJson.encodeToString(knownSpeakers))
+            .putBoolean("voiceOnTV", voiceOnTV)
             .putString("subtitleStyle", GSubJson.encodeToString(style))
             .putString("gameAreas", GSubJson.encodeToString(gameAreas))
             .apply()

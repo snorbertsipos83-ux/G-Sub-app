@@ -158,9 +158,15 @@ struct StreamView: View {
         controller.tv = tv
         controller.tvStyle = store.style
         let voiceKey = Keychain.get("elevenlabs")
-        controller.narrator = store.voiceEnabled && !voiceKey.isEmpty && !store.voiceId.isEmpty
-            ? Narrator(apiKey: voiceKey, voice: store.voiceId, voices: store.voiceList.map(\.id), perSpeaker: store.voicePerSpeaker)
+        let narrator = store.voiceEnabled && !voiceKey.isEmpty && !store.voiceId.isEmpty
+            ? Narrator(apiKey: voiceKey, voice: store.voiceId, voices: store.voiceList, perSpeaker: store.voicePerSpeaker,
+                       maleVoice: store.maleVoiceId, femaleVoice: store.femaleVoiceId, genders: store.speakerGenders)
             : nil
+        narrator?.onSpeaker = { [store] name in
+            if !store.knownSpeakers.contains(name) { store.knownSpeakers.append(name) }
+        }
+        if store.voiceOnTV { narrator?.output = { [tv] data in tv.sendAudio(data) } }
+        controller.narrator = narrator
         controller.start(console: console, accountId: account, fullHD: store.fullHD,
                          game: game, library: library, ai: store.aiEnabled ? store.aiSettings : nil)
     }

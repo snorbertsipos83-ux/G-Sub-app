@@ -79,6 +79,8 @@ fun AISettingsScreen(back: () -> Unit) {
     var voiceTesting by remember { mutableStateOf(false) }
     var voiceMessage by remember { mutableStateOf<String?>(null) }
     var voiceMenu by remember { mutableStateOf(false) }
+    var maleMenu by remember { mutableStateOf(false) }
+    var femaleMenu by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     var testing by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
@@ -104,7 +106,12 @@ fun AISettingsScreen(back: () -> Unit) {
                 scope.launch {
                     voiceMessage = try {
                         val list = hu.gsub.app.core.Narrator.voices(elevenKey.trim())
-                        store.updateVoice(list = list, id = if (list.any { it.id == store.voiceId }) store.voiceId else list.firstOrNull()?.id ?: "")
+                        val named = store.knownSpeakers.mapNotNull { hu.gsub.app.core.VoiceCast.namedVoice(it, list)?.id }.toSet()
+                        fun pick(current: String, gender: String, reserved: String) =
+                            if (list.any { it.id == current }) current
+                            else list.firstOrNull { it.gender == gender && it.id !in named && hu.gsub.app.core.VoiceCast.namedVoice(reserved, listOf(it)) == null }?.id ?: ""
+                        store.updateVoice(list = list, id = if (list.any { it.id == store.voiceId }) store.voiceId else list.firstOrNull()?.id ?: "",
+                            male = pick(store.maleVoiceId, "male", "jason"), female = pick(store.femaleVoiceId, "female", "lucia"))
                         if (list.isEmpty()) "Nem találtam hangot a fiókodban." else "${list.size} hang betöltve."
                     } catch (e: Exception) { e.message }
                     voiceLoading = false
@@ -118,6 +125,23 @@ fun AISettingsScreen(back: () -> Unit) {
                     }
                 }
                 ToggleRow("Szereplőnként más-más hang", store.voicePerSpeaker) { store.updateVoice(perSpeaker = it) }
+                if (store.voicePerSpeaker) {
+                    Box {
+                        NavRow("Többi férfi szereplő", store.voiceList.firstOrNull { it.id == store.maleVoiceId }?.name ?: "Az alap hang") { maleMenu = true }
+                        DropdownMenu(maleMenu, { maleMenu = false }) {
+                            DropdownMenuItem(text = { Text("Az alap hang") }, onClick = { store.updateVoice(male = ""); maleMenu = false })
+                            store.voiceList.forEach { v -> DropdownMenuItem(text = { Text(v.name) }, onClick = { store.updateVoice(male = v.id); maleMenu = false }) }
+                        }
+                    }
+                    Box {
+                        NavRow("Többi női szereplő", store.voiceList.firstOrNull { it.id == store.femaleVoiceId }?.name ?: "Az alap hang") { femaleMenu = true }
+                        DropdownMenu(femaleMenu, { femaleMenu = false }) {
+                            DropdownMenuItem(text = { Text("Az alap hang") }, onClick = { store.updateVoice(female = ""); femaleMenu = false })
+                            store.voiceList.forEach { v -> DropdownMenuItem(text = { Text(v.name) }, onClick = { store.updateVoice(female = v.id); femaleMenu = false }) }
+                        }
+                    }
+                }
+                ToggleRow("Felolvasás a tévén", store.voiceOnTV) { store.updateVoice(onTV = it) }
                 ActionRow(if (voiceTesting) "Felolvasás…" else "Hang kipróbálása", enabled = store.voiceId.isNotEmpty() && !voiceTesting) {
                     voiceTesting = true; voiceMessage = null
                     scope.launch {
@@ -127,6 +151,17 @@ fun AISettingsScreen(back: () -> Unit) {
                 }
             }
             voiceMessage?.let { TextRow(it, GColors.secondary, 13) }
+        }
+        if (store.voicePerSpeaker && store.knownSpeakers.isNotEmpty()) section("Szereplők",
+            "A saját nevével egyező hangot kapó szereplőnél (pl. Jason, Lucia) nincs mit állítani. A többieknél a „Magától” a név alapján dönt; ha téved, állítsd át Férfira vagy Nőre. Egy szereplőnek mindig csak egy hangja van.") {
+            store.knownSpeakers.forEach { name ->
+                val named = hu.gsub.app.core.VoiceCast.namedVoice(name, store.voiceList)
+                val g = hu.gsub.app.core.VoiceCast.gender(name, store.speakerGenders)
+                val id = named?.id ?: when (g) { "m" -> store.maleVoiceId.ifEmpty { store.voiceId }; "f" -> store.femaleVoiceId.ifEmpty { store.voiceId }; else -> store.voiceId }
+                TextRow("${name.replaceFirstChar { it.uppercase() }} – ${store.voiceList.firstOrNull { it.id == id }?.name ?: "alap hang"}", Color.White, 15)
+                if (named == null) SegmentedRow(listOf("", "m", "f"), store.speakerGenders[name] ?: "",
+                    { when (it) { "m" -> "Férfi"; "f" -> "Nő"; else -> "Magától" } }) { store.setSpeakerGender(name, it.ifEmpty { null }) }
+            }
         }
         section(footer = "A kulcsok csak ezen a telefonon, titkosítva tárolódnak. A fordítónak csak a felirat szövege és a játék neve megy el.") {
             RowItem(if (testing) null else ({

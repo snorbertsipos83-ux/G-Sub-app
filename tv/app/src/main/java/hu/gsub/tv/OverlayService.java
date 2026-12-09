@@ -114,8 +114,18 @@ public final class OverlayService extends Service implements SubtitleServer.List
         });
     }
 
+    private VoicePlayer voice;
+
+    @Override
+    public synchronized void onAudio(String base64) {
+        if (base64 == null || base64.isEmpty()) return;
+        if (voice == null) voice = new VoicePlayer(this);
+        voice.play(base64);
+    }
+
     @Override
     public void onClientChanged(String client) {
+        if (client == null && voice != null) voice.stop();
         connectedClient = client;
         sendBroadcast(new Intent("hu.gsub.tv.STATUS").setPackage(getPackageName()));
     }

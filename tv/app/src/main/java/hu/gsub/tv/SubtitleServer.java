@@ -12,7 +12,7 @@ import java.nio.charset.StandardCharsets;
 /**
  * Egyszerű helyi hálózati kiszolgáló: a telefon soronként egy JSON-üzenetet küld.
  * Első üzenet: {"type":"hello","code":"1234"} – a tévén látható párosító kód.
- * Utána: {"type":"state", ...} vagy {"type":"clear"}.
+ * Utána: {"type":"state", ...}, {"type":"clear"} vagy {"type":"audio","data":"<mp3 base64>"} (felolvasás).
  */
 final class SubtitleServer {
     static final int PORT = 8765;
@@ -20,6 +20,7 @@ final class SubtitleServer {
     interface Listener {
         void onState(SubtitleState state);
         void onClientChanged(String client);
+        void onAudio(String base64);
     }
 
     private final String code;
@@ -70,7 +71,7 @@ final class SubtitleServer {
             OutputStream out = s.getOutputStream();
             String line;
             while (running && (line = in.readLine()) != null) {
-                if (line.length() > 200_000) break;
+                if (line.length() > 4_000_000) break;
                 JSONObject msg;
                 try { msg = new JSONObject(line); } catch (Exception e) { continue; }
                 String type = msg.optString("type");
@@ -89,6 +90,7 @@ final class SubtitleServer {
                 }
                 if ("state".equals(type)) listener.onState(SubtitleState.parse(msg));
                 else if ("clear".equals(type)) listener.onState(new SubtitleState());
+                else if ("audio".equals(type)) listener.onAudio(msg.optString("data"));
                 else if ("ping".equals(type)) {
                     out.write("{\"type\":\"pong\"}\n".getBytes(StandardCharsets.UTF_8));
                     out.flush();
