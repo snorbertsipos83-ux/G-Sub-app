@@ -113,7 +113,7 @@ struct HomeView: View {
                 }
 
                 Section {
-                    Text("G-Sub 0.17 · Területenként külön betűméret és fordításhely.")
+                    Text("G-Sub \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") · Zónapárok: olvasási zóna ↔ feliratzóna.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }.listRowBackground(GlassRowBackground())
