@@ -69,6 +69,17 @@ fun SubtitleOverlay(channels: List<SubtitleChannel>, style: SubtitleStyle, showE
     BoxWithConstraints(modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val video = with(density) { videoRect(maxWidth.toPx(), maxHeight.toPx()) }
+        // Előbb az angol szöveg teljes takarása (soronként), aztán a magyar dobozok.
+        if (!showEnglish) androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val color = when (style.box) { BoxColor.WHITE -> Color.White; BoxColor.GRAY -> Color(0xFF4D4D4D); BoxColor.BLACK -> Color.Black }
+            for (ch in channels) {
+                if (!ch.area.enabled || ch.hungarian.isEmpty()) continue
+                for (r in ch.area.coverRects(ch.rows)) {
+                    drawRect(color, androidx.compose.ui.geometry.Offset((video.left + r.x * video.width).toFloat(), (video.top + r.y * video.height).toFloat()),
+                        androidx.compose.ui.geometry.Size((r.w * video.width).toFloat(), (r.h * video.height).toFloat()))
+                }
+            }
+        }
         channels.forEach { ch -> ChannelLayer(ch, video, style, showEnglish, canRetranslate, edit, retranslate) }
     }
 }
@@ -170,7 +181,8 @@ fun Bubble(ch: SubtitleChannel, color: Color, fontPx: Float, style: SubtitleStyl
     val fs = with(density) { fontPx.toSp() }
     val textColor = if (style.box == BoxColor.WHITE && style.backgroundOpacity > 0.3) Color.Black else color
     val boxColor = when (style.box) { BoxColor.BLACK -> Color.Black; BoxColor.GRAY -> Color(0xFF4D4D4D); BoxColor.WHITE -> Color.White }
-    val opacity = if (minSize == null) style.backgroundOpacity else maxOf(style.backgroundOpacity, 0.92)
+    // Az angolt a külön takarás fedi, így a magyar doboz átlátszósága szabadon állítható.
+    val opacity = style.backgroundOpacity
     val shadow = if (style.box == BoxColor.WHITE) null else Shadow(Color.Black, androidx.compose.ui.geometry.Offset(0f, 1.5f), 2f)
     val padH = with(density) { maxOf(0f, maxOf(3f, fontPx * 0.4f) * style.paddingScale.toFloat() + extraPad.first.toPx()).toDp() }
     val padV = with(density) { maxOf(0f, maxOf(1f, fontPx * 0.15f) * style.paddingScale.toFloat() + extraPad.second.toPx()).toDp() }

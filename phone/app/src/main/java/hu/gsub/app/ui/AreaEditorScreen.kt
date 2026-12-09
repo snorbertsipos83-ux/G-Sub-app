@@ -182,6 +182,7 @@ private fun Panel(selectedId: String?, select: (String?) -> Unit, detect: (suspe
                 }
             }
             ToggleRow("Bekapcsolva", sel.enabled) { update(sel.copy(enabled = it)) }
+            ToggleRow("Teljes olvasási terület takarása", sel.coverWholeArea) { update(sel.copy(coverWholeArea = it)) }
             FineRow("Betűméret ennél a területnél", sel.fontScale, 0.1..4.0, 0.01, "%") { update(sel.copy(fontScale = it)) }
             val style = store.style
             Text("A fordítás helye", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp, top = 8.dp))

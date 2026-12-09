@@ -337,7 +337,7 @@ final class StreamController: ObservableObject {
     func sendToTV() {
         guard let tv, tv.status == .connected else { return }
         let items = channels.filter { $0.area.enabled && !$0.hungarian.isEmpty }
-            .map { TVLink.item(text: $0.hungarian, area: $0.area, box: $0.box, lineHeight: $0.lineHeight, lineCount: $0.lineCount, speakerColor: $0.speakerColor) }
+            .map { TVLink.item(text: $0.hungarian, area: $0.area, box: $0.box, lineHeight: $0.lineHeight, lineCount: $0.lineCount, speakerColor: $0.speakerColor, rows: $0.rows) }
         tv.send(items: items, style: tvStyle)
     }
 

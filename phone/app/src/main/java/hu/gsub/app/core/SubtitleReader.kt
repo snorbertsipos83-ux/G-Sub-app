@@ -12,7 +12,7 @@ import kotlin.math.roundToInt
 
 /** Az angol szöveg kiolvasása a játék képéből (Google ML Kit, a telefonon helyben). */
 object SubtitleReader {
-    data class Reading(val text: String, val box: NRect?, val lineHeight: Double? = null, val lineCount: Int = 1, val speakerColor: String? = null) { companion object { val EMPTY = Reading("", null) } }
+    data class Reading(val text: String, val box: NRect?, val lineHeight: Double? = null, val lineCount: Int = 1, val speakerColor: String? = null, val rows: List<NRect> = emptyList()) { companion object { val EMPTY = Reading("", null) } }
     private data class Line(val text: String, val rect: NRect, val speaker: NRect? = null)
 
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
@@ -89,7 +89,8 @@ object SubtitleReader {
             for (line in sorted.drop(1)) {
                 val gap = area.y - line.rect.maxY
                 val overlaps = line.rect.maxX > area.x - 0.05 && line.rect.x < area.maxX + 0.05
-                if (gap >= line.rect.h * 1.3 || !overlaps) break
+                if (!overlaps) continue
+                if (gap >= line.rect.h * 1.3) break
                 group.add(line)
                 area = area.union(line.rect)
             }
@@ -106,7 +107,7 @@ object SubtitleReader {
         }
         val heights = rows.map { it.h }.sorted()
         val color = list.firstOrNull { it.speaker != null }?.speaker?.let { dominantColor(frame, it) }
-        return Reading(text, list.drop(1).fold(list[0].rect) { a, l -> a.union(l.rect) }, heights[heights.size / 2], rows.size, color)
+        return Reading(text, list.drop(1).fold(list[0].rect) { a, l -> a.union(l.rect) }, heights[heights.size / 2], rows.size, color, rows)
     }
 
     /** A felismert szövegsorok helye egy keresési területen belül. */

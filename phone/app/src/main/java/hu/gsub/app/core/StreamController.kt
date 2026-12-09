@@ -35,13 +35,15 @@ class SubtitleChannel(area: ReadArea) {
     var lineHeight by mutableStateOf<Double?>(null)
     var lineCount by mutableStateOf(1)
     var speakerColor by mutableStateOf<String?>(null)
+    var rows by mutableStateOf<List<NRect>>(emptyList())
+    var translationRequest: String? = null
     var clearJob: Job? = null
     var lastSeen = ""
     var handled by mutableStateOf("")
     var currentEntry: SubEntry? = null
 
     fun reset() {
-        english = ""; hungarian = ""; source = null; translating = false; error = null; box = null; previous = ""; lineHeight = null; lineCount = 1; speakerColor = null
+        english = ""; hungarian = ""; source = null; translating = false; error = null; box = null; previous = ""; lineHeight = null; lineCount = 1; speakerColor = null; rows = emptyList(); translationRequest = null
         clearJob?.cancel(); clearJob = null; lastSeen = ""; handled = ""; currentEntry = null
     }
 }
@@ -72,6 +74,8 @@ class StreamController(private val library: GameLibrary, private val tv: TvLink)
     var tvStyle = SubtitleStyle()
     /** A legutóbbi képkocka lekérése (a felület adja, a fő szálon). */
     var grabFrame: (suspend () -> Bitmap?)? = null
+    /** Minden új kapcsolat új azonosítót kap: a korábbi kapcsolat késve érkező eredményei elvesznek. */
+    private var sessionId = newId()
 
     private var session: Session? = null
     private var surface: Surface? = null
@@ -94,7 +98,7 @@ class StreamController(private val library: GameLibrary, private val tv: TvLink)
         val existing = channels.associateBy { it.id }
         channels = areas.map { area ->
             existing[area.id]?.also { ch ->
-                if (ch.area != area) { if (ch.area.region != area.region) ch.box = null; ch.area = area }
+                if (ch.area != area) { if (ch.area.region != area.region) { ch.box = null; ch.rows = emptyList() }; ch.area = area }
                 if (!area.enabled) ch.reset()
             } ?: SubtitleChannel(area)
         }
@@ -102,13 +106,14 @@ class StreamController(private val library: GameLibrary, private val tv: TvLink)
 
     fun start(console: SavedConsole, fullHD: Boolean, phoneAudio: Boolean, game: GameInfo?, ai: AISettings?) {
         stop()
+        val sid = sessionId
         this.game = game; this.ai = ai
         context.clear(); captured.clear(); capturedLoaded = false; capturedDirty = 0; capturedCount = 0
         index = null; knowledgeCount = 0
         channels.forEach { it.reset() }
         if (game != null) scope.launch {
             val lines = withContext(Dispatchers.IO) { library.loadCaptured(game.id) }
-            if (this@StreamController.game?.id == game.id) {
+            if (sessionId == sid) {
                 for (l in lines) {
                     val key = TextMatch.normalize(l.en)
                     val cur = captured[key]
@@ -118,7 +123,7 @@ class StreamController(private val library: GameLibrary, private val tv: TvLink)
                 capturedCount = captured.size
             }
             val built = withContext(Dispatchers.Default) { SubtitleIndex(library.loadEntries(game.id)) }
-            if (this@StreamController.game?.id == game.id) {
+            if (sessionId == sid) {
                 // A betöltés közben MI-vel fordított sorok se vesszenek el.
                 index?.snapshot()?.forEach { if (built.lookup(it.en, 0.99) == null) built.append(it) }
                 index = built
@@ -172,6 +177,7 @@ class StreamController(private val library: GameLibrary, private val tv: TvLink)
     fun sendPin(pin: String) { session?.setLoginPin(pin); phase = Phase.CONNECTING }
 
     fun stop() {
+        sessionId = newId()
         narrator?.stop()
         readerJob?.cancel(); readerJob = null
         val s = session
@@ -215,13 +221,14 @@ class StreamController(private val library: GameLibrary, private val tv: TvLink)
 
     fun sendToTV() {
         if (tv.status != TvLink.Status.Connected) return
-        tv.send(channels.filter { it.area.enabled && it.hungarian.isNotEmpty() }.map { tv.item(it.hungarian, it.area, it.box, it.lineHeight, it.lineCount, it.speakerColor) }, tvStyle)
+        tv.send(channels.filter { it.area.enabled && it.hungarian.isNotEmpty() }.map { tv.item(it.hungarian, it.area, it.box, it.lineHeight, it.lineCount, it.speakerColor, it.rows) }, tvStyle)
     }
 
     private fun process(reading: SubtitleReader.Reading, ch: SubtitleChannel) {
         val text = reading.text
         val stable = text == ch.lastSeen
         ch.lastSeen = text
+        if (reading.rows != ch.rows) ch.rows = reading.rows
         if (text != ch.english) ch.english = text
         reading.box?.let {
             if (it != ch.box) ch.box = it
@@ -284,21 +291,28 @@ class StreamController(private val library: GameLibrary, private val tv: TvLink)
         var gameName = game?.name ?: "ismeretlen játék"
         ch.kind.aiHint?.let { gameName += " ($it)" }
         val ctx = context.toList()
+        val targetId = if (force) (ch.currentEntry ?: index?.lookup(text))?.id else null
+        val request = newId()
+        val sid = sessionId
+        ch.translationRequest = request
         ch.translating = true; ch.error = null
         scope.launch {
             try {
                 val hu = AITranslator.translate(text, gameName, ctx, ai)
+                // Elavult válasz (közben új mondat vagy új kapcsolat jött): nem írjuk ki.
+                if (sessionId != sid || ch.translationRequest != request || channels.none { it === ch }) return@launch
                 ch.translating = false
-                store(text, hu, ch, force)
+                store(text, hu, ch, targetId)
             } catch (e: Exception) {
+                if (sessionId != sid || ch.translationRequest != request) return@launch
                 ch.translating = false
-                ch.error = e.message
+                if (ch.handled == text) ch.error = e.message
             }
         }
     }
 
-    private fun store(text: String, hu: String, ch: SubtitleChannel, force: Boolean) {
-        val existing = if (force) ch.currentEntry ?: index?.lookup(text) else null
+    private fun store(text: String, hu: String, ch: SubtitleChannel, targetId: String?) {
+        val existing = targetId?.let { id -> index?.snapshot()?.firstOrNull { it.id == id } ?: return }
         val entry: SubEntry
         if (existing != null) {
             entry = existing.copy(originalHu = existing.originalHu ?: existing.hu, hu = TextMatch.splitSpeaker(hu).second, source = EntrySource.REVISED)
@@ -312,7 +326,7 @@ class StreamController(private val library: GameLibrary, private val tv: TvLink)
         if (++unsaved >= 15) saveKnowledge()
         if (ch.kind == AreaKind.DIALOGUE) remember(text, hu)
         capture(text, ch.kind, entry.hu)
-        if (ch.handled == text) show(entry, text, ch)
+        if (ch.handled == text && ch.lastSeen == text) show(entry, text, ch)
     }
 
     /** Kézi javítás: a tudásbázisba kerül, és ha épp kint van, azonnal lecseréli. */

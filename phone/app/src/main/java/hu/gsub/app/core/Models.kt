@@ -90,7 +90,19 @@ data class ReadArea(
     val display: String? = null,
     /** A saját hely (ha "custom"). */
     val place: DisplayPlace? = null,
+    /** Fix helyen megjelenő feliratnál az egész olvasási terület takarása. */
+    val coverWholeArea: Boolean = false,
 ) {
+    /** Az angol szöveg takarása: soronként (kicsit nagyobb téglalappal), vagy az egész terület. */
+    fun coverRects(rows: List<NRect>): List<NRect> {
+        if (coverWholeArea) return listOf(region.rect)
+        return rows.mapNotNull { r ->
+            val x = maxOf(0.0, r.x - 0.008); val y = maxOf(0.0, r.y - 0.007)
+            val mx = minOf(1.0, r.maxX + 0.008); val my = minOf(1.0, r.maxY + 0.007)
+            if (mx > x && my > y) NRect(x, y, mx - x, my - y) else null
+        }
+    }
+
     fun displayMode(style: SubtitleStyle): String =
         display ?: if (kind == AreaKind.DIALOGUE && style.placement == Placement.CUSTOM) "custom" else "original"
 

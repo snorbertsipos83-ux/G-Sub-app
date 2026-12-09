@@ -26,6 +26,8 @@ final class SubtitleState {
         float px = -1, py = 0.85f, pw = 0.6f;
         /** A fordítás az olvasási dobozban (kitöltve), ill. mindig az angol helyén. */
         boolean inArea = false, atOriginal = false;
+        /** Az angol szöveg takarandó részei (x, y, w, h négyesek, 0..1). */
+        float[] covers = new float[0];
     }
 
     float fontScale = 1f;
@@ -75,6 +77,15 @@ final class SubtitleState {
                     it.color = 0xff000000 | Integer.parseInt(o.optString("color", "ffffff"), 16);
                     it.fs = (float) o.optDouble("fs", 1);
                     it.inArea = o.optBoolean("inArea", false);
+                    org.json.JSONArray cv = o.optJSONArray("covers");
+                    if (cv != null) {
+                        it.covers = new float[cv.length() * 4];
+                        for (int k = 0; k < cv.length(); k++) {
+                            org.json.JSONArray r = cv.optJSONArray(k);
+                            if (r == null || r.length() < 4) continue;
+                            for (int m = 0; m < 4; m++) it.covers[k * 4 + m] = (float) r.optDouble(m, 0);
+                        }
+                    }
                     it.atOriginal = o.optBoolean("atOriginal", false);
                     if (o.has("px")) { it.px = (float) o.optDouble("px", 0.5); it.py = (float) o.optDouble("py", 0.85); it.pw = (float) o.optDouble("pw", 0.6); }
                 } catch (NumberFormatException ignored) { }

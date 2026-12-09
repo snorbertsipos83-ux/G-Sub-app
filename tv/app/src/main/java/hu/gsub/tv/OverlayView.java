@@ -60,6 +60,14 @@ final class OverlayView extends View {
         }
         boolean whiteBox = "white".equals(s.box) && s.backgroundOpacity > 0.3f;
 
+        // Előbb az angol szöveg teljes takarása (soronként), aztán a magyar dobozok.
+        boxPaint.setColor(0xff000000 | boxColor);
+        for (SubtitleState.Item c : s.items) {
+            for (int k = 0; k + 3 < c.covers.length; k += 4) {
+                canvas.drawRect(c.covers[k] * W, c.covers[k + 1] * H, (c.covers[k] + c.covers[k + 2]) * W, (c.covers[k + 1] + c.covers[k + 3]) * H, boxPaint);
+            }
+        }
+
         for (SubtitleState.Item it : s.items) {
             boolean minor = !"dialogue".equals(it.kind) && !"objective".equals(it.kind);
             float fontPx = Math.max(1f, H * 0.038f * s.fontScale * it.fs * (minor ? 0.8f : 1f));
@@ -135,7 +143,8 @@ final class OverlayView extends View {
             bottom += s.boxOffsetY * H;
             RectF box = new RectF(left, bottom - boxH, left + boxW, bottom);
 
-            float opacity = cover != null ? Math.max(s.backgroundOpacity, 0.92f) : s.backgroundOpacity;
+            // Ha a telefon külön takarást küldött, a doboz átlátszósága szabad; régi telefonos appnál a doboz takar.
+            float opacity = (cover != null && it.covers.length == 0) ? Math.max(s.backgroundOpacity, 0.92f) : s.backgroundOpacity;
             boxPaint.setColor(((int) (opacity * 255) << 24) | boxColor);
             float radius = s.cornerRadius * H / 390f;
             canvas.drawRoundRect(box, radius, radius, boxPaint);

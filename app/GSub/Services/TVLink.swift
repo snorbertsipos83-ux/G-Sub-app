@@ -230,7 +230,7 @@ final class TVLink: ObservableObject {
         send(items: items, style: style)
     }
 
-    static func item(text: String, area: ReadArea, box: CGRect?, lineHeight: Double? = nil, lineCount: Int = 1, speakerColor: String? = nil) -> [String: Any] {
+    static func item(text: String, area: ReadArea, box: CGRect?, lineHeight: Double? = nil, lineCount: Int = 1, speakerColor: String? = nil, rows: [CGRect] = []) -> [String: Any] {
         var item: [String: Any] = [
             "text": text, "kind": area.kind.rawValue, "color": area.color, "fs": area.fontScale ?? 1,
             "ax": area.region.clamped.x, "ay": area.region.clamped.y,
@@ -242,6 +242,9 @@ final class TVLink: ObservableObject {
             if let lineHeight { item["lh"] = lineHeight; item["ln"] = lineCount }
         }
         if let speakerColor { item["sc"] = speakerColor }
+        // Az angol szöveg takarandó részei (soronként, vagy az egész terület).
+        let covers = area.coverRects(for: rows)
+        if !covers.isEmpty { item["covers"] = covers.map { [Double($0.minX), Double($0.minY), Double($0.width), Double($0.height)] } }
         // A terület saját megjelenítési helye (ha van).
         if area.display == "custom", let p = area.place { item["px"] = p.x; item["py"] = p.y; item["pw"] = p.width }
         if area.display == "area" { item["inArea"] = true }
