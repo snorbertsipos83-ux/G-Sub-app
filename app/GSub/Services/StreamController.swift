@@ -25,6 +25,8 @@ final class SubtitleChannel: ObservableObject, Identifiable {
     @Published var lineCount = 1
     /// A beszélő nevének színe a játékban (hexában), ha színes.
     @Published var speakerColor: String?
+    @Published var rows: [CGRect] = []
+    var translationRequest: UUID?
     var clearTask: Task<Void, Never>?
 
     var lastSeen = ""
@@ -35,6 +37,7 @@ final class SubtitleChannel: ObservableObject, Identifiable {
 
     func reset() {
         english = ""; hungarian = ""; source = nil; translating = false; error = nil; box = nil; previous = ""
+        rows = []; translationRequest = nil
         lineHeight = nil; lineCount = 1; speakerColor = nil
         clearTask?.cancel(); clearTask = nil
         lastSeen = ""; handled = ""; currentEntry = nil
@@ -73,7 +76,7 @@ final class StreamController: ObservableObject {
         channels = areas.map { area in
             if let channel = existing[area.id] {
                 if channel.area != area {
-                    if channel.area.region != area.region { channel.box = nil }
+                    if channel.area.region != area.region { channel.box = nil; channel.rows = [] }
                     channel.area = area
                 }
                 if !area.enabled { channel.reset() }
@@ -92,6 +95,8 @@ final class StreamController: ObservableObject {
     var backgroundEnabled = true
     /// A tévés app, ha kapcsolódva van: oda is kimennek a feliratok.
     weak var tv: TVLink?
+    var showEnglish = false
+    private var sessionID = UUID()
     var tvStyle = SubtitleStyle()
     private var stream: GSStream?
     private var readerTask: Task<Void, Never>?
@@ -165,6 +170,9 @@ final class StreamController: ObservableObject {
         self.library = library
         self.game = game
         self.ai = ai
+        index = nil
+        knowledgeCount = 0
+        let session = sessionID
         context = []
         captured = [:]
         capturedLoaded = false
@@ -174,7 +182,7 @@ final class StreamController: ObservableObject {
         if let game {
             Task {
                 let lines = await Task.detached { library.loadCaptured(game.id) }.value
-                if self.game?.id == game.id {
+                if self.sessionID == session {
                     // Az új sorok (amik a betöltés előtt jöttek) megmaradnak.
                     for line in lines {
                         let key = TextMatch.normalize(line.en)
@@ -192,7 +200,7 @@ final class StreamController: ObservableObject {
                 }
                 let entries = await Task.detached { library.loadEntries(game.id) }.value
                 let built = await Task.detached { SubtitleIndex(entries: entries) }.value
-                if self.game?.id == game.id {
+                if self.sessionID == session {
                     self.index = built
                     self.knowledgeCount = built.entries.count
                 }
@@ -243,6 +251,8 @@ final class StreamController: ObservableObject {
     }
 
     func stop() {
+        sessionID = UUID()
+        burner.update([])
         narrator?.stop()
         readerTask?.cancel()
         readerTask = nil
@@ -313,7 +323,11 @@ final class StreamController: ObservableObject {
                 self.sendToTV()
                 if self.pipActive {
                     self.burner.update(self.channels.filter { $0.area.enabled && !$0.hungarian.isEmpty }
-                        .map { ($0.hungarian, UIColor(hexColor($0.area.color))) })
+                        .map { channel in
+                            SubtitleBurner.Line(text: channel.hungarian, color: UIColor(hexColor(channel.area.color)),
+                                                covers: self.showEnglish ? [] : channel.area.coverRects(for: channel.rows),
+                                                original: channel.area.displayMode(self.tvStyle) == "area" ? channel.area.region.rect : channel.box, custom: channel.area.customPlace(self.tvStyle))
+                        })
                 }
             }
         }
@@ -342,6 +356,7 @@ final class StreamController: ObservableObject {
         let text = reading.text
         let stable = text == channel.lastSeen
         channel.lastSeen = text
+        if channel.rows != reading.rows { channel.rows = reading.rows }
         if text != channel.english { channel.english = text }
         if let box = reading.box {
             if box != channel.box { channel.box = box }
@@ -426,23 +441,31 @@ final class StreamController: ObservableObject {
         var gameName = game?.name ?? "ismeretlen játék"
         if let hint = channel.kind.aiHint { gameName += " (\(hint))" }
         let ctx = context
+        let targetID = force ? (channel.currentEntry ?? index?.lookup(text))?.id : nil
+        let requestID = UUID()
+        let session = sessionID
+        channel.translationRequest = requestID
         channel.translating = true
         channel.error = nil
         Task {
             do {
                 let hu = try await AITranslator.translate(text, game: gameName, context: ctx, settings: ai)
+                guard sessionID == session, channel.translationRequest == requestID,
+                      channels.contains(where: { $0 === channel }) else { return }
                 channel.translating = false
-                store(en: text, hu: hu, in: channel, force: force)
+                store(en: text, hu: hu, in: channel, targetID: targetID)
             } catch {
+                guard sessionID == session, channel.translationRequest == requestID else { return }
                 channel.translating = false
-                channel.error = error.localizedDescription
+                if channel.handled == text { channel.error = error.localizedDescription }
             }
         }
     }
 
-    private func store(en text: String, hu: String, in channel: SubtitleChannel, force: Bool) {
+    private func store(en text: String, hu: String, in channel: SubtitleChannel, targetID: UUID?) {
         var entry: SubEntry
-        if force, let existing = channel.currentEntry ?? index?.lookup(text) {
+        if let targetID {
+            guard let existing = index?.entries.first(where: { $0.id == targetID }) else { return }
             entry = existing
             if entry.originalHu == nil { entry.originalHu = entry.hu }
             entry.hu = TextMatch.splitSpeaker(hu).line
@@ -458,7 +481,7 @@ final class StreamController: ObservableObject {
         if unsaved >= 15 { saveKnowledge() }
         if channel.kind == .dialogue { remember(en: text, hu: hu) }
         capture(text, kind: channel.kind, hu: entry.hu)
-        if channel.handled == text { show(entry, for: text, in: channel) }
+        if channel.handled == text, channel.lastSeen == text { show(entry, for: text, in: channel) }
     }
 
     /// Automatikus követés: a követésre beállított területet (általában a párbeszédet) odaigazítja,

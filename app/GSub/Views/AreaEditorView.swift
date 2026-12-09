@@ -143,6 +143,7 @@ struct AreaEditorView: View {
         var copy = ReadArea(name: source.name + " (másolat)", kind: source.kind, region: source.region, enabled: true, follow: false)
         copy.color = source.color
         copy.fontScale = source.fontScale
+        copy.coverWholeArea = source.coverWholeArea
         var r = source.region
         let below = r.y + r.height * 2 + 0.01 <= 1
         r.y = below ? r.y + r.height + 0.01 : max(0, r.y - r.height - 0.01)
@@ -177,6 +178,10 @@ struct AreaEditorView: View {
                             ForEach(ReadArea.Kind.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
                         }
                         Toggle("Bekapcsolva", isOn: $areas[i].enabled)
+                        Toggle("Teljes olvasási terület takarása", isOn: Binding(
+                            get: { areas[i].coverWholeArea ?? false },
+                            set: { areas[i].coverWholeArea = $0 }
+                        ))
                         areaFontScale(i)
                         displayControls(i)
                         ColorPicker("Szöveg színe", selection: colorBinding(i), supportsOpacity: false)

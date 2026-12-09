@@ -47,16 +47,23 @@ final class SubtitleBurner {
     private let lock = NSLock()
     private var overlay: CIImage?
     private var overlaySize: CGSize = .zero
-    private var lines: [(text: String, color: UIColor)] = []
+    struct Line: Equatable {
+        let text: String
+        let color: UIColor
+        let covers: [CGRect]
+        let original: CGRect?
+        let custom: DisplayPlace?
+    }
+
+    private var lines: [Line] = []
     private let context = CIContext(options: [.cacheIntermediates: false])
     private var pool: CVPixelBufferPool?
     private var poolSize: CGSize = .zero
 
-    /// A kiírandó sorok (alulról felfelé rendezve jelennek meg).
-    func update(_ newLines: [(String, UIColor)]) {
+    func update(_ newLines: [Line]) {
         lock.lock()
-        let changed = newLines.map(\.0) != lines.map(\.text)
-        lines = newLines.map { (text: $0.0, color: $0.1) }
+        let changed = newLines != lines
+        lines = newLines
         if changed { overlay = nil }
         lock.unlock()
     }
@@ -98,13 +105,18 @@ final class SubtitleBurner {
         return buffer
     }
 
-    private static func render(_ lines: [(text: String, color: UIColor)], size: CGSize) -> CIImage? {
+    private static func render(_ lines: [Line], size: CGSize) -> CIImage? {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = false
         let font = UIFont.systemFont(ofSize: size.height * 0.045, weight: .semibold)
         let maxWidth = size.width * 0.8
-        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { renderer in
+            UIColor.black.setFill()
+            for rect in lines.flatMap(\.covers) {
+                renderer.fill(CGRect(x: rect.minX * size.width, y: rect.minY * size.height,
+                                     width: rect.width * size.width, height: rect.height * size.height))
+            }
             var bottom = size.height * 0.95
             for line in lines.reversed() {
                 let paragraph = NSMutableParagraphStyle()
@@ -112,17 +124,24 @@ final class SubtitleBurner {
                 let attributed = NSAttributedString(string: line.text, attributes: [
                     .font: font, .foregroundColor: line.color, .paragraphStyle: paragraph,
                 ])
-                let bounds = attributed.boundingRect(with: CGSize(width: maxWidth, height: .greatestFiniteMagnitude),
-                                                     options: [.usesLineFragmentOrigin], context: nil).integral
                 let pad = font.pointSize * 0.35
-                let box = CGRect(x: (size.width - bounds.width) / 2 - pad, y: bottom - bounds.height - pad * 2,
-                                 width: bounds.width + pad * 2, height: bounds.height + pad * 2)
+                let width = min(size.width - 2 * pad, line.custom.map { $0.width * size.width } ?? maxWidth)
+                let bounds = attributed.boundingRect(with: CGSize(width: max(1, width), height: .greatestFiniteMagnitude),
+                                                     options: [.usesLineFragmentOrigin], context: nil).integral
+                let center = line.custom?.x ?? line.original?.midX ?? 0.5
+                let anchor = line.custom.map { ($0.y + 0.04) * size.height }
+                    ?? line.original.map { ($0.maxY + 0.005) * size.height } ?? bottom
+                let boxWidth = bounds.width + pad * 2
+                let boxHeight = bounds.height + pad * 2
+                let left = min(max(0, center * size.width - boxWidth / 2), max(0, size.width - boxWidth))
+                let box = CGRect(x: left, y: max(0, min(anchor, size.height) - boxHeight),
+                                 width: boxWidth, height: boxHeight)
                 UIColor.black.withAlphaComponent(0.8).setFill()
                 UIBezierPath(roundedRect: box, cornerRadius: pad).fill()
-                attributed.draw(with: CGRect(x: (size.width - bounds.width) / 2, y: box.minY + pad,
+                attributed.draw(with: CGRect(x: box.minX + pad, y: box.minY + pad,
                                              width: bounds.width, height: bounds.height),
                                 options: [.usesLineFragmentOrigin], context: nil)
-                bottom = box.minY - pad
+                if line.original == nil, line.custom == nil { bottom = box.minY - pad }
             }
         }
         guard let cg = image.cgImage else { return nil }

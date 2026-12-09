@@ -36,6 +36,11 @@ struct SubtitleOverlay: View {
         GeometryReader { geometry in
             let video = videoRect(in: geometry.size)
             ZStack(alignment: .topLeading) {
+                if !showEnglish {
+                    ForEach(channels) { channel in
+                        EnglishCover(channel: channel, video: video, box: style.box)
+                    }
+                }
                 ForEach(channels) { channel in
                     ChannelLayer(channel: channel, video: video, style: style, showEnglish: showEnglish,
                                  canRetranslate: canRetranslate, edit: edit.map { e in { e(channel) } }) { retranslate(channel) }
@@ -45,7 +50,28 @@ struct SubtitleOverlay: View {
     }
 }
 
-/// Egy terület magyar szövege a megfelelő helyen, alatta az eredeti angol letakarásával.
+private struct EnglishCover: View {
+    @ObservedObject var channel: SubtitleChannel
+    let video: CGRect
+    let box: SubtitleStyle.Box
+
+    var body: some View {
+        if channel.area.enabled, !channel.hungarian.isEmpty {
+            Path { path in
+                for rect in channel.area.coverRects(for: channel.rows) {
+                    path.addRect(CGRect(x: video.minX + rect.minX * video.width,
+                                        y: video.minY + rect.minY * video.height,
+                                        width: rect.width * video.width, height: rect.height * video.height))
+                }
+            }
+            // A takarás a doboz színével, teljesen fedve (hogy az angol ne üssön át).
+            .fill(box == .white ? Color.white : box == .gray ? Color(white: 0.3) : Color.black)
+            .allowsHitTesting(false)
+        }
+    }
+}
+
+/// Egy terület magyar szövege.
 private struct ChannelLayer: View {
     @ObservedObject var channel: SubtitleChannel
     let video: CGRect
@@ -63,9 +89,6 @@ private struct ChannelLayer: View {
             let place = layout()
             let fallback: CGFloat = max(1, video.height * 0.038 * CGFloat(style.fontScale) * CGFloat(scale) * CGFloat(channel.area.fontScale ?? 1))
             let fontSize: CGFloat = place.font ?? fallback
-            // Egyetlen doboz: pontosan ott, ahol az angol szöveg volt, legalább akkora, hogy letakarja,
-            // és benne a magyar felirat.
-            // A doboz mérete és helye a szövegtől függetlenül is állítható.
             let dw = CGFloat(style.boxWidthAdjust) * video.width, dh = CGFloat(style.boxHeightAdjust) * video.height
             let minSize = place.cover.map { CGSize(width: max(0, $0.width + dw), height: max(0, $0.height + dh)) }
             ChannelBubble(channel: channel, color: hexColor(channel.area.color), fontSize: fontSize, style: style,
@@ -230,8 +253,7 @@ struct ChannelBubble: View {
         .padding(.horizontal, max(0, max(3, fontSize * 0.4) * CGFloat(style.paddingScale) + extraPad.width))
         .padding(.vertical, max(0, max(1, fontSize * 0.15) * CGFloat(style.paddingScale) + extraPad.height))
         .frame(minWidth: minSize?.width, minHeight: minSize?.height)
-        // Ha az angolt takarja, a doboz nem lehet átlátszó, különben átüt alatta az eredeti szöveg.
-        .background(boxColor.opacity(minSize == nil ? style.backgroundOpacity : max(style.backgroundOpacity, 0.92)),
+        .background(boxColor.opacity(style.backgroundOpacity),
                     in: RoundedRectangle(cornerRadius: CGFloat(style.cornerRadius)))
         .animation(.easeOut(duration: 0.12), value: channel.hungarian)
     }

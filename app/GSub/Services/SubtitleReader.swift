@@ -63,6 +63,7 @@ enum SubtitleReader {
         /** Az angol sorok átlagos magassága (a kép magasságához képest) és a sorok száma: ehhez igazodik a magyar betűméret. */
         var lineHeight: Double? = nil
         var lineCount = 1
+        var rows: [CGRect] = []
         /// A beszélő nevének színe a játékban (pl. "Lucia:" kékkel), hexában; nil, ha fehér vagy nincs név.
         var speakerColor: String? = nil
         static let empty = Reading(text: "", box: nil)
@@ -113,7 +114,8 @@ enum SubtitleReader {
             for line in sorted.dropFirst() {
                 let gap = area.minY - line.rect.maxY
                 let overlaps = line.rect.maxX > area.minX - 0.05 && line.rect.minX < area.maxX + 0.05
-                guard gap < line.rect.height * 1.3, overlaps else { break }
+                guard overlaps else { continue }
+                guard gap < line.rect.height * 1.3 else { break }
                 group.append(line)
                 area = area.union(line.rect)
             }
@@ -134,7 +136,7 @@ enum SubtitleReader {
         let heights = rows.map(\.height).sorted()
         let median = heights[heights.count / 2]
         let color = lines.first(where: { $0.speaker != nil })?.speaker.flatMap { dominantColor(frame, in: $0) }
-        return Reading(text: text, box: box, lineHeight: Double(median), lineCount: rows.count, speakerColor: color)
+        return Reading(text: text, box: box, lineHeight: Double(median), lineCount: rows.count, rows: rows, speakerColor: color)
     }
 
     private static let colorContext = CIContext(options: [.workingColorSpace: NSNull()])
@@ -287,6 +289,15 @@ struct ReadArea: Codable, Identifiable, Equatable {
     var display: String?
     /// A saját hely (ha "custom").
     var place: DisplayPlace?
+    /// Fix helyen megjelenő feliratnál az egész olvasási terület takarása.
+    var coverWholeArea: Bool?
+
+    func coverRects(for rows: [CGRect]) -> [CGRect] {
+        let bounds = CGRect(x: 0, y: 0, width: 1, height: 1)
+        if coverWholeArea == true { return [region.rect] }
+        return rows.map { $0.insetBy(dx: -0.008, dy: -0.007).intersection(bounds) }
+            .filter { !$0.isEmpty }
+    }
 
     func displayMode(_ style: SubtitleStyle) -> String {
         display ?? ((kind == .dialogue && style.placement == .custom) ? "custom" : "original")

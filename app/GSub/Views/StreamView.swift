@@ -92,6 +92,7 @@ struct StreamView: View {
         .onAppear(perform: connect)
         .onChange(of: store.areas) { controller.setAreas($0) }
         .onChange(of: store.style.holdSeconds) { controller.holdSeconds = $0 }
+        .onChange(of: store.showEnglish) { controller.showEnglish = $0 }
         .onChange(of: store.style) { style in
             controller.tvStyle = style
             controller.sendToTV()
@@ -159,6 +160,7 @@ struct StreamView: View {
         controller.backgroundEnabled = store.backgroundEnabled
         controller.tv = tv
         controller.tvStyle = store.style
+        controller.showEnglish = store.showEnglish
         controller.onAreaMoved = { moved in
             if let i = store.areas.firstIndex(where: { $0.id == moved.id }) { store.areas[i] = moved }
         }

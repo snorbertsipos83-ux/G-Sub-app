@@ -113,7 +113,7 @@ struct HomeView: View {
                 }
 
                 Section {
-                    Text("G-Sub 0.15 · Területenként külön betűméret és fordításhely.")
+                    Text("G-Sub 0.16 · Területenként külön betűméret és fordításhely.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }.listRowBackground(GlassRowBackground())
