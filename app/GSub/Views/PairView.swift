@@ -1,12 +1,15 @@
 import SwiftUI
+import Network
 
 /// Új konzol párosítása a konzolon kiírt 8 jegyű kóddal.
 struct PairView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
-    @State private var host = ""
-    @State private var ps5 = true
-    @State private var pin = ""
+    // A beírt IP-cím és kód megmarad akkor is, ha az app közben bezárul (pl. az engedélykérő ablak miatt).
+    @AppStorage("pairHost") private var host = ""
+    @AppStorage("pairPS5") private var ps5 = true
+    @AppStorage("pairPin") private var pin = ""
+    @State private var networkProbe: NWBrowser?
     @State private var registration: GSRegistration?
     @State private var error: String?
 
@@ -24,6 +27,8 @@ struct PairView: View {
                     .font(.callout)
                 Text("A konzol IP-címét itt találod: Beállítások › Hálózat › Kapcsolat állapota.")
                     .font(.callout).foregroundStyle(.secondary)
+                Text("Ha az iPhone megkérdezi, hogy a G-Sub kereshet-e eszközöket a helyi hálózaton, nyomd meg az Engedélyezés gombot, különben a párosítás nem működik.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
             Section("Konzol") {
                 Picker("Típus", selection: $ps5) {
@@ -63,10 +68,19 @@ struct PairView: View {
 }
         .navigationTitle("Konzol párosítása")
         .gsubForm()
-        .onDisappear { registration?.cancel(); registration = nil }
+        .onAppear(perform: askLocalNetwork)
+        .onDisappear { registration?.cancel(); registration = nil; networkProbe?.cancel(); networkProbe = nil }
         .alert("Nem sikerült", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("Rendben", role: .cancel) {}
         } message: { Text(error ?? "") }
+    }
+
+    /// A helyi hálózat engedélyét már az oldal megnyitásakor kéri az iPhone, nem a párosítás közben.
+    private func askLocalNetwork() {
+        guard networkProbe == nil else { return }
+        let browser = NWBrowser(for: .bonjour(type: "_gsub._tcp", domain: nil), using: .tcp)
+        browser.start(queue: .main)
+        networkProbe = browser
     }
 
     private func pair() {
@@ -76,6 +90,7 @@ struct PairView: View {
         registration = GSRegistration(host: address, ps5: isPS5, accountId: account, pin: code) { console, message in
             registration = nil
             if let console {
+                pin = ""
                 store.consoles.removeAll { $0.host == address }
                 store.consoles.append(SavedConsole(name: console.nickname, host: address, ps5: console.ps5,
                                                    registKey: console.registKey, morning: console.morning,

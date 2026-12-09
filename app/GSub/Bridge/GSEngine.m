@@ -53,12 +53,18 @@ static void gs_log_init(ChiakiLog *log) {
     BOOL _started;
     BOOL _finished;
     char *_host;
+@public
+    volatile int _stopping;
 }
 @property (nonatomic, copy) GSRegistCompletion completion;
 @end
 
 static void gs_regist_cb(ChiakiRegistEvent *event, void *user) {
-    GSRegistration *reg = (__bridge GSRegistration *)user;
+    // Nem tartunk erős hivatkozást ezen a szálon: ha az utolsó elengedés itt történne, a párosítás
+    // a saját szálát próbálná bevárni (ettől zárult be az app az első párosításnál).
+    __unsafe_unretained GSRegistration *reg = (__bridge GSRegistration *)user;
+    if (__atomic_load_n(&reg->_stopping, __ATOMIC_SEQ_CST)) return;
+    void *token = (void *)CFBridgingRetain(reg);
     GSRegisteredConsole *console = nil;
     NSString *error = nil;
     switch (event->type) {
@@ -87,8 +93,9 @@ static void gs_regist_cb(ChiakiRegistEvent *event, void *user) {
             break;
     }
     dispatch_async(dispatch_get_main_queue(), ^{
-        GSRegistCompletion completion = reg.completion;
-        reg.completion = nil;
+        GSRegistration *owner = (GSRegistration *)CFBridgingRelease(token);
+        GSRegistCompletion completion = owner.completion;
+        owner.completion = nil;
         if (completion) completion(console, error);
     });
 }
@@ -134,6 +141,7 @@ static void gs_regist_cb(ChiakiRegistEvent *event, void *user) {
 }
 
 - (void)cancel {
+    __atomic_store_n(&_stopping, 1, __ATOMIC_SEQ_CST);
     if (_started && !_finished) {
         _finished = YES;
         chiaki_regist_stop(&_regist);
@@ -143,6 +151,7 @@ static void gs_regist_cb(ChiakiRegistEvent *event, void *user) {
 }
 
 - (void)dealloc {
+    __atomic_store_n(&_stopping, 1, __ATOMIC_SEQ_CST);
     if (_started && !_finished) {
         _finished = YES;
         chiaki_regist_stop(&_regist);
