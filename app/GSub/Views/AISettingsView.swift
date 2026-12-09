@@ -183,6 +183,11 @@ struct AISettingsView: View {
 /// Az eddig hallott szereplők: kinek melyik hang jut, és a nemük kézzel is megadható.
 struct SpeakerVoicesView: View {
     @EnvironmentObject private var store: AppStore
+    @EnvironmentObject private var library: GameLibrary
+
+    private var gameName: String {
+        library.games.first { $0.id == store.selectedGameId }?.name ?? "nincs kiválasztott játék"
+    }
     @State private var newNames = ""
     @State private var search = ""
 
@@ -201,9 +206,9 @@ struct SpeakerVoicesView: View {
                 Button("Hozzáadás") { addNames() }
                     .disabled(newNames.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             } header: {
-                Text("Szereplők hozzáadása")
+                Text("Szereplők hozzáadása – \(gameName)")
             } footer: {
-                Text("Írhatsz egy nevet, vagy egyszerre többet is: vesszővel vagy soronként elválasztva (egy egész listát is bemásolhatsz). Utána lent mindegyiknek kiválaszthatod a hangját.")
+                Text("Minden játéknak saját szereplőlistája van; ez most a(z) \(gameName) listája. Írhatsz egy nevet, vagy egyszerre többet is: vesszővel vagy soronként elválasztva (egy egész listát is bemásolhatsz). Utána lent mindegyiknek kiválaszthatod a hangját.")
             }
             Section {
                 if store.knownSpeakers.isEmpty {

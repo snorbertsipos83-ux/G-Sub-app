@@ -154,8 +154,8 @@ fun AISettingsScreen(back: () -> Unit) {
             }
             voiceMessage?.let { TextRow(it, GColors.secondary, 13) }
         }
-        if (store.voicePerSpeaker && store.voiceList.isNotEmpty()) section("Szereplők hozzáadása",
-            "Írhatsz egy nevet, vagy egyszerre többet is: vesszővel vagy soronként elválasztva (egy egész listát is bemásolhatsz). Utána lent mindegyiknek kiválaszthatod a hangját.") {
+        if (store.voicePerSpeaker && store.voiceList.isNotEmpty()) section("Szereplők hozzáadása – ${App.library.game(store.selectedGameId)?.name ?: "nincs kiválasztott játék"}",
+            "Minden játéknak saját szereplőlistája van; ez a most kiválasztott játék listája. Írhatsz egy nevet, vagy egyszerre többet is: vesszővel vagy soronként elválasztva (egy egész listát is bemásolhatsz). Utána lent mindegyiknek kiválaszthatod a hangját.") {
             GField(newNames, { newNames = it }, "Nevek, pl. Jason, Lucia, Cal", singleLine = false, minLines = 2)
             ActionRow("Hozzáadás", enabled = newNames.isNotBlank()) {
                 newNames.split(',', ';', '\n').map { hu.gsub.app.core.VoiceCast.key(it) }.filter { it.isNotEmpty() }.forEach { store.addSpeaker(it) }

@@ -1,5 +1,11 @@
 package hu.gsub.app.core
 
+import kotlinx.serialization.Serializable
+
+/** Egy játék szereplőlistája: a szereplők, a kézzel megadott nemük és a választott hangjuk. */
+@Serializable
+data class GameCast(val speakers: List<String> = emptyList(), val genders: Map<String, String> = emptyMap(), val voices: Map<String, String> = emptyMap())
+
 /**
  * Melyik szereplő melyik hangon szólal meg.
  * 1. Ha van a szereplő nevével egyező hang (pl. „Jason”), mindig az.

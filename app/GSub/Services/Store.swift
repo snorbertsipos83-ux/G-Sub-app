@@ -93,6 +93,13 @@ struct SubtitleStyle: Codable, Equatable {
 }
 
 /// Az app adatai: PSN-azonosító, konzolok, beállítások.
+/// Egy játék szereplőlistája: a szereplők, a kézzel megadott nemük és a választott hangjuk.
+struct GameCast: Codable, Equatable {
+    var speakers: [String] = []
+    var genders: [String: String] = [:]
+    var voices: [String: String] = [:]
+}
+
 @MainActor
 final class AppStore: ObservableObject {
     @Published var accountId: Data? { didSet { save() } }
@@ -104,6 +111,12 @@ final class AppStore: ObservableObject {
             // Játékváltáskor a sávok is váltanak: minden játék a saját beállítását kapja vissza.
             if let old = oldValue { gameAreas[old.uuidString] = areas }
             if let new = selectedGameId, let saved = gameAreas[new.uuidString] { apply(saved) }
+            // A szereplőlista (és a hangjaik) is játékonként külön van.
+            if let old = oldValue { gameCasts[old.uuidString] = GameCast(speakers: knownSpeakers, genders: speakerGenders, voices: speakerVoices) }
+            let cast = selectedGameId.flatMap { gameCasts[$0.uuidString] } ?? GameCast()
+            knownSpeakers = cast.speakers
+            speakerGenders = cast.genders
+            speakerVoices = cast.voices
             save()
         }
     }
@@ -137,6 +150,8 @@ final class AppStore: ObservableObject {
     @Published var knownSpeakers: [String] = [] { didSet { save() } }
     /// Szereplőnként kézzel választott hang (a névre szóló hangot, pl. Jason, Lucia, ez nem írja felül).
     @Published var speakerVoices: [String: String] = [:] { didSet { save() } }
+    /// Játékonként elmentett szereplőlisták (a nem aktív játékoké).
+    @Published var gameCasts: [String: GameCast] = [:] { didSet { save() } }
     /// A felolvasás a tévén szóljon (ha a tévé csatlakozik).
     @Published var voiceOnTV = false { didSet { save() } }
 
@@ -167,6 +182,7 @@ final class AppStore: ObservableObject {
         speakerGenders = (defaults.dictionary(forKey: "speakerGenders") as? [String: String]) ?? [:]
         knownSpeakers = defaults.stringArray(forKey: "knownSpeakers") ?? []
         speakerVoices = (defaults.dictionary(forKey: "speakerVoices") as? [String: String]) ?? [:]
+        if let data = defaults.data(forKey: "gameCasts"), let value = try? JSONDecoder().decode([String: GameCast].self, from: data) { gameCasts = value }
         voiceOnTV = defaults.bool(forKey: "voiceOnTV")
         if defaults.object(forKey: "backgroundEnabled") != nil { backgroundEnabled = defaults.bool(forKey: "backgroundEnabled") }
         if let data = defaults.data(forKey: "readAreas"),
@@ -254,6 +270,7 @@ final class AppStore: ObservableObject {
         defaults.set(speakerGenders, forKey: "speakerGenders")
         defaults.set(knownSpeakers, forKey: "knownSpeakers")
         defaults.set(speakerVoices, forKey: "speakerVoices")
+        defaults.set(try? JSONEncoder().encode(gameCasts), forKey: "gameCasts")
         defaults.set(voiceOnTV, forKey: "voiceOnTV")
         defaults.set(try? JSONEncoder().encode(style), forKey: "subtitleStyle")
         defaults.set(try? JSONEncoder().encode(gameAreas), forKey: "gameAreas")
