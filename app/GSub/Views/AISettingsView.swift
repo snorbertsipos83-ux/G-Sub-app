@@ -183,10 +183,22 @@ struct AISettingsView: View {
 /// Az eddig hallott szereplők: kinek melyik hang jut, és a nemük kézzel is megadható.
 struct SpeakerVoicesView: View {
     @EnvironmentObject private var store: AppStore
+    @State private var newNames = ""
 
     var body: some View {
         Form {
             Group {
+            Section {
+                TextField("Nevek, pl. Jason, Lucia, Cal", text: $newNames, axis: .vertical)
+                    .lineLimit(1...6)
+                    .autocorrectionDisabled()
+                Button("Hozzáadás") { addNames() }
+                    .disabled(newNames.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            } header: {
+                Text("Szereplők hozzáadása")
+            } footer: {
+                Text("Írhatsz egy nevet, vagy egyszerre többet is: vesszővel vagy soronként elválasztva (egy egész listát is bemásolhatsz). Utána lent mindegyiknek kiválaszthatod a hangját.")
+            }
             Section {
                 if store.knownSpeakers.isEmpty {
                     Text("Még nem hallottunk szereplőt. Játék közben, felolvasással, a megszólaló szereplők ide kerülnek.")
@@ -229,6 +241,13 @@ struct SpeakerVoicesView: View {
         }
         .navigationTitle("Szereplők")
         .gsubForm()
+    }
+
+    private func addNames() {
+        let names = newNames.components(separatedBy: CharacterSet(charactersIn: ",;\n"))
+            .map { VoiceCast.key($0) }.filter { !$0.isEmpty }
+        for name in names where !store.knownSpeakers.contains(name) { store.knownSpeakers.append(name) }
+        newNames = ""
     }
 
     private func voiceName(for name: String) -> String {

@@ -80,6 +80,7 @@ fun AISettingsScreen(back: () -> Unit) {
     var voiceMessage by remember { mutableStateOf<String?>(null) }
     var voiceMenu by remember { mutableStateOf(false) }
     var maleMenu by remember { mutableStateOf(false) }
+    var newNames by remember { mutableStateOf("") }
     var femaleMenu by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     var testing by remember { mutableStateOf(false) }
@@ -151,6 +152,14 @@ fun AISettingsScreen(back: () -> Unit) {
                 }
             }
             voiceMessage?.let { TextRow(it, GColors.secondary, 13) }
+        }
+        if (store.voicePerSpeaker && store.voiceList.isNotEmpty()) section("Szereplők hozzáadása",
+            "Írhatsz egy nevet, vagy egyszerre többet is: vesszővel vagy soronként elválasztva (egy egész listát is bemásolhatsz). Utána lent mindegyiknek kiválaszthatod a hangját.") {
+            GField(newNames, { newNames = it }, "Nevek, pl. Jason, Lucia, Cal", singleLine = false, minLines = 2)
+            ActionRow("Hozzáadás", enabled = newNames.isNotBlank()) {
+                newNames.split(',', ';', '\n').map { hu.gsub.app.core.VoiceCast.key(it) }.filter { it.isNotEmpty() }.forEach { store.addSpeaker(it) }
+                newNames = ""
+            }
         }
         if (store.voicePerSpeaker && store.knownSpeakers.isNotEmpty()) section("Szereplők",
             "Akinek a nevével egyező hang van a fiókodban (pl. Jason, Lucia), az mindig azon a hangon beszél, ezt nem lehet átállítani. A többieknek egyesével választhatsz saját hangot; ha „A neme szerint” marad, a többi férfi vagy női hangot kapja (a „Magától” a név alapján dönti el a nemét). Egy szereplőnek mindig csak egy hangja van.") {
