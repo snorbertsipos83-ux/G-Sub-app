@@ -71,6 +71,14 @@ jobs:
           xcrun simctl status_bar "$DEVICE" override --time "9:41" --batteryState charged --batteryLevel 100 || true
           xcrun simctl install "$DEVICE" build/Build/Products/Debug-iphonesimulator/G-Sub.app
           mkdir -p shots
+          echo "=== Indítás a régi (0.17-es) mentett beállításokkal ==="
+          xcrun simctl spawn "$DEVICE" defaults write hu.gsub.app readAreas -data 5b7b226964223a202236463144324333422d313131312d343232322d383333332d393434343535353536363636222c20226e616d65223a202246656c69726174222c20226b696e64223a20226469616c6f677565222c2022726567696f6e223a207b2278223a20302e3135322c202279223a20302e3730362c20227769647468223a20302e3639382c2022686569676874223a20302e3233367d2c2022656e61626c6564223a20747275652c2022636f6c6f72223a2022666666666666222c2022666f6c6c6f77223a2066616c73652c2022666f6e745363616c65223a20312e322c2022646973706c6179223a202261726561222c2022706c616365223a207b2278223a20302e352c202279223a20302e38352c20227769647468223a20302e367d2c2022636f76657257686f6c6541726561223a20747275652c20226461726b4261636b67726f756e644f6e6c79223a20747275657d5d
+          xcrun simctl spawn "$DEVICE" defaults write hu.gsub.app followOffV1 -bool YES
+          xcrun simctl launch --console-pty "$DEVICE" hu.gsub.app > launch.log 2>&1 &
+          sleep 15
+          if xcrun simctl spawn "$DEVICE" launchctl list | grep -q "hu.gsub.app"; then echo "RÉGI ADATTAL: FUT"; else echo "::warning::RÉGI ADATTAL: ÖSSZEOMLOTT"; fi
+          tail -n 60 launch.log || true
+          xcrun simctl io "$DEVICE" screenshot "shots/start.png"
           for screen in home style areas game tv ai about; do
             xcrun simctl terminate "$DEVICE" hu.gsub.app 2>/dev/null || true
             xcrun simctl launch "$DEVICE" hu.gsub.app -demo -screen "$screen"
