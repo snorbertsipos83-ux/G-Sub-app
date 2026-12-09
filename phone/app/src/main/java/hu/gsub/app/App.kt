@@ -16,7 +16,9 @@ class App : Application() {
         library = GameLibrary(this)
         tv = TvLink(this)
         FrameSnapshot.file = File(filesDir, "lastFrame.jpg")
-        Engine.init(this)
+        // A lassú előkészítés (motor, titkosított kulcstár) háttérben, hogy az első indítás ne fagyjon le.
+        val app = this
+        Thread { store.warmUp(); Engine.init(app) }.start()
         if (store.tvEnabled) tv.connect(store.tvHost, store.tvServiceName, store.tvCode)
     }
 

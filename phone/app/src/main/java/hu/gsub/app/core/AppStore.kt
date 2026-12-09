@@ -14,12 +14,16 @@ import kotlinx.serialization.encodeToString
 /** Az app adatai: PSN-azonosító, konzolok, beállítások (ugyanazok, mint iPhone-on). */
 class AppStore(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("gsub", Context.MODE_PRIVATE)
-    private val secrets: SharedPreferences = runCatching {
+    /** A titkosított kulcstár lassan (akár több másodperc alatt) jön létre először, ezért csak akkor, amikor kell, és háttérben előre. */
+    private val secrets: SharedPreferences by lazy { runCatching {
         val key = MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
         EncryptedSharedPreferences.create(context, "gsub-keys", key,
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM)
-    }.getOrElse { context.getSharedPreferences("gsub-keys-plain", Context.MODE_PRIVATE) }
+    }.getOrElse { context.getSharedPreferences("gsub-keys-plain", Context.MODE_PRIVATE) } }
+
+    /** Indításkor háttérszálon hívva: a kulcstár előkészítése, hogy később ne akassza meg a felületet. */
+    fun warmUp() { runCatching { secrets.all } }
 
     private var loading = true
 

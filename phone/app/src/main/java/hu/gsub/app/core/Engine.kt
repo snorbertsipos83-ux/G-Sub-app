@@ -25,9 +25,13 @@ import com.metallic.chiaki.lib.initNativeSsl
 object Engine {
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var ready = false
+    private var cacheDir: String? = null
 
+    /** A motor előkészítése (háttérszálon indul; a kapcsolat előtt biztosan lefut). */
+    @Synchronized
     fun init(context: Context) {
         if (ready) return
+        cacheDir = context.cacheDir.absolutePath
         runCatching { initNativeSsl(context.cacheDir.absolutePath) }.onFailure { Log.w("G-Sub", "SSL init", it) }
         ready = true
     }
