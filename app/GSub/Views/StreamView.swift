@@ -20,7 +20,7 @@ struct StreamView: View {
             Color.black.ignoresSafeArea()
             VideoLayerView(layer: controller.displayLayer).ignoresSafeArea()
 
-            SubtitleOverlay(channels: controller.channels, style: store.style, showEnglish: store.showEnglish,
+            SubtitleOverlay(channels: controller.channels,
                             canRetranslate: controller.canUseAI,
                             edit: { channel in
                                 correctionStart = controller.history.last { $0.en == channel.handled }
@@ -92,19 +92,16 @@ struct StreamView: View {
         .onAppear(perform: connect)
         .onChange(of: store.areas) { controller.setAreas($0) }
         .onChange(of: store.style.holdSeconds) { controller.holdSeconds = $0 }
-        .onChange(of: store.showEnglish) { controller.showEnglish = $0 }
         .onChange(of: store.style) { style in
             controller.tvStyle = style
             controller.sendToTV()
         }
-        .onChange(of: editingAreas) { controller.followPaused = $0 }
         .onDisappear { controller.stop() }
         // Területek beállítása élő képen; a fordítás közben is fut, így azonnal látszik a hatása.
         .fullScreenCover(isPresented: $editingAreas) {
             AreaEditorView(areas: $store.areas,
                            liveImage: { await controller.latestImage() },
                            preview: { id in controller.channels.first { $0.id == id }?.english ?? "" },
-                           detect: { await controller.detectRegion(excluding: $0) },
                            reset: {
                                let name = library.games.first { $0.id == store.selectedGameId }?.name
                                store.resetAreas(gameName: name)
@@ -160,10 +157,6 @@ struct StreamView: View {
         controller.backgroundEnabled = store.backgroundEnabled
         controller.tv = tv
         controller.tvStyle = store.style
-        controller.showEnglish = store.showEnglish
-        controller.onAreaMoved = { moved in
-            if let i = store.areas.firstIndex(where: { $0.id == moved.id }) { store.areas[i] = moved }
-        }
         let voiceKey = Keychain.get("elevenlabs")
         controller.narrator = store.voiceEnabled && !voiceKey.isEmpty && !store.voiceId.isEmpty
             ? Narrator(apiKey: voiceKey, voice: store.voiceId, voices: store.voiceList.map(\.id), perSpeaker: store.voicePerSpeaker)

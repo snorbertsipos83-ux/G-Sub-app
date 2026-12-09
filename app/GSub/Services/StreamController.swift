@@ -60,14 +60,8 @@ final class StreamController: ObservableObject {
 
     /// Mennyivel maradjon tovább kint a felirat, miután az eredeti eltűnt (másodperc).
     var holdSeconds = 0
-    /// Szünetelteti az automatikus követést (pl. beállítás közben).
-    var followPaused = false
-    /// Jelzi a felületnek, ha az automatikus követés áthelyezett egy területet.
-    var onAreaMoved: ((ReadArea) -> Void)?
     /// Magyar hangos felolvasás (ha be van kapcsolva).
     var narrator: Narrator?
-    private var nextTrack = Date.distantPast
-    private var pendingDetection: [UUID: ScreenRegion] = [:]
     private var nextSnapshot = Date.distantPast
 
     /// A területek frissítése: a meglévő szövegek megmaradnak, az újak üresen indulnak.
@@ -95,7 +89,6 @@ final class StreamController: ObservableObject {
     var backgroundEnabled = true
     /// A tévés app, ha kapcsolódva van: oda is kimennek a feliratok.
     weak var tv: TVLink?
-    var showEnglish = false
     private var sessionID = UUID()
     var tvStyle = SubtitleStyle()
     private var stream: GSStream?
@@ -304,30 +297,22 @@ final class StreamController: ObservableObject {
                       let frame = stream.copyLatestFrame() else { continue }
                 let active = self.channels.filter { $0.area.enabled }
                 let regions = active.map { ($0.area.region, $0.kind == .dialogue || $0.kind == .objective, $0.area.darkBackgroundOnly ?? false, $0.kind == .dialogue) }
-                let track = !self.followPaused && active.contains { $0.area.follow } && Date() >= self.nextTrack
-                if track { self.nextTrack = Date().addingTimeInterval(4) }
                 let snapshot = Date() >= self.nextSnapshot
                 if snapshot { self.nextSnapshot = Date().addingTimeInterval(6) }
                 let result = await Task.detached(priority: .userInitiated) {
-                    () -> ([SubtitleReader.Reading], [CGRect]?) in
+                    () -> [SubtitleReader.Reading] in
                     let readings = regions.map { SubtitleReader.read(frame, region: $0.0, cluster: $0.1, darkOnly: $0.2, dialogue: $0.3) }
-                    let boxes = track ? SubtitleReader.textBoxes(frame, in: RegionDetector.searchArea) : nil
                     if snapshot { FrameSnapshot.save(frame) }
-                    return (readings, boxes)
+                    return readings
                 }.value
                 guard !Task.isCancelled else { break }
-                for (channel, reading) in zip(active, result.0) where channel.area.enabled {
+                for (channel, reading) in zip(active, result) where channel.area.enabled {
                     self.process(reading, in: channel)
                 }
-                if let boxes = result.1 { self.follow(boxes) }
                 self.sendToTV()
                 if self.pipActive {
                     self.burner.update(self.channels.filter { $0.area.enabled && !$0.hungarian.isEmpty }
-                        .map { channel in
-                            SubtitleBurner.Line(text: channel.hungarian, color: UIColor(hexColor(channel.area.color)),
-                                                covers: self.showEnglish ? [] : channel.area.coverRects(for: channel.rows),
-                                                original: channel.area.displayMode(self.tvStyle) == "area" ? channel.area.region.rect : channel.box, custom: channel.area.customPlace(self.tvStyle))
-                        })
+                        .map { SubtitleBurner.Line(text: $0.hungarian, previous: $0.previous, area: $0.area, speakerColor: $0.speakerColor) })
                 }
             }
         }
@@ -337,7 +322,7 @@ final class StreamController: ObservableObject {
     func sendToTV() {
         guard let tv, tv.status == .connected else { return }
         let items = channels.filter { $0.area.enabled && !$0.hungarian.isEmpty }
-            .map { TVLink.item(text: $0.hungarian, area: $0.area, box: $0.box, lineHeight: $0.lineHeight, lineCount: $0.lineCount, speakerColor: $0.speakerColor, rows: $0.rows) }
+            .map { TVLink.item(text: $0.hungarian, area: $0.area, previous: $0.previous, speakerColor: $0.speakerColor) }
         tv.send(items: items, style: tvStyle)
     }
 
@@ -482,59 +467,6 @@ final class StreamController: ObservableObject {
         if channel.kind == .dialogue { remember(en: text, hu: hu) }
         capture(text, kind: channel.kind, hu: entry.hu)
         if channel.handled == text, channel.lastSeen == text { show(entry, for: text, in: channel) }
-    }
-
-    /// Automatikus követés: a követésre beállított területet (általában a párbeszédet) odaigazítja,
-    /// ahol a felirat valóban megjelenik. A többi bekapcsolt terület szövegét figyelmen kívül hagyja.
-    private func follow(_ boxes: [CGRect]) {
-        for channel in channels where channel.area.enabled && channel.area.follow {
-            let others = channels.filter { $0.id != channel.id && $0.area.enabled }.map { c -> CGRect in
-                let r = c.area.region.clamped
-                return CGRect(x: r.x, y: r.y, width: r.width, height: r.height)
-            }
-            // A kép legalja (gombsúgó-sáv: "Select", "Back" stb.) soha nem felirat.
-            let candidates = boxes.filter { box in box.midY < 0.93 && !others.contains { $0.contains(CGPoint(x: box.midX, y: box.midY)) } }
-            guard var found = RegionDetector.detect(from: candidates).dialogue else { continue }
-            // Csak a beállított hely közelében igazít, nem ugrik el máshová (pl. egy menü szövegére).
-            let current = channel.area.region
-            guard abs((found.y + found.height / 2) - (current.y + current.height / 2)) < 0.15,
-                  abs((found.x + found.width / 2) - (current.x + current.width / 2)) < 0.2 else { continue }
-            // Ne lógjon bele az alatta lévő területekbe.
-            for other in others where other.minY > found.y && other.minY < found.y + found.height
-                && other.maxX > found.x && other.minX < found.x + found.width {
-                found.height = other.minY - found.y
-            }
-            defer { pendingDetection[channel.id] = found }
-            guard let previous = pendingDetection[channel.id], close(previous, found),
-                  !close(channel.area.region, found) else { continue }
-            var area = channel.area
-            area.region = found
-            channel.area = area
-            channel.box = nil
-            onAreaMoved?(area)
-        }
-    }
-
-    private func close(_ a: ScreenRegion, _ b: ScreenRegion) -> Bool {
-        abs(a.x - b.x) < 0.03 && abs(a.y - b.y) < 0.03 && abs(a.width - b.width) < 0.06 && abs(a.height - b.height) < 0.03
-    }
-
-    /// Egyszeri keresés (a beállító nézet „Automatikus” gombjához): néhány képkockát elemez,
-    /// és visszaadja a talált feliratsávot. A többi terület szövegét kihagyja.
-    func detectRegion(excluding excluded: [ScreenRegion]) async -> ScreenRegion? {
-        let others = excluded.map { r -> CGRect in
-            let c = r.clamped
-            return CGRect(x: c.x, y: c.y, width: c.width, height: c.height)
-        }
-        var boxes: [CGRect] = []
-        for _ in 0..<4 {
-            if let frame = stream?.copyLatestFrame() {
-                boxes += await Task.detached { SubtitleReader.textBoxes(frame, in: RegionDetector.searchArea) }.value
-            }
-            try? await Task.sleep(nanoseconds: 400_000_000)
-        }
-        let candidates = boxes.filter { box in !others.contains { $0.contains(CGPoint(x: box.midX, y: box.midY)) } }
-        return RegionDetector.detect(from: candidates).dialogue
     }
 
     private func remember(en: String, hu: String) {

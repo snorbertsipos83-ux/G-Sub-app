@@ -3,6 +3,7 @@ import AVFoundation
 import AVKit
 import CoreImage
 import UIKit
+import SwiftUI
 
 /// Háttérben futás: amíg kapcsolódva vagy, az app nem alszik el, ha kilépsz belőle vagy lezárod a telefont,
 /// így a kapcsolat, a szövegfelismerés, a fordítás és a sorgyűjtés tovább megy.
@@ -49,10 +50,9 @@ final class SubtitleBurner {
     private var overlaySize: CGSize = .zero
     struct Line: Equatable {
         let text: String
-        let color: UIColor
-        let covers: [CGRect]
-        let original: CGRect?
-        let custom: DisplayPlace?
+        let previous: String
+        let area: ReadArea
+        let speakerColor: String?
     }
 
     private var lines: [Line] = []
@@ -109,44 +109,74 @@ final class SubtitleBurner {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = false
-        let font = UIFont.systemFont(ofSize: size.height * 0.045, weight: .semibold)
-        let maxWidth = size.width * 0.8
         let image = UIGraphicsImageRenderer(size: size, format: format).image { renderer in
-            UIColor.black.setFill()
-            for rect in lines.flatMap(\.covers) {
-                renderer.fill(CGRect(x: rect.minX * size.width, y: rect.minY * size.height,
-                                     width: rect.width * size.width, height: rect.height * size.height))
-            }
-            var bottom = size.height * 0.95
-            for line in lines.reversed() {
-                let paragraph = NSMutableParagraphStyle()
-                paragraph.alignment = .center
-                let attributed = NSAttributedString(string: line.text, attributes: [
-                    .font: font, .foregroundColor: line.color, .paragraphStyle: paragraph,
-                ])
-                let pad = font.pointSize * 0.35
-                let width: CGFloat = min(size.width - 2 * pad, line.custom.map { CGFloat($0.width) * size.width } ?? maxWidth)
-                let bounds = attributed.boundingRect(with: CGSize(width: max(1, width), height: .greatestFiniteMagnitude),
-                                                     options: [.usesLineFragmentOrigin], context: nil).integral
-                let center: CGFloat = line.custom.map { CGFloat($0.x) } ?? line.original.map { $0.midX } ?? 0.5
-                let anchor: CGFloat = line.custom.map { CGFloat($0.y + 0.04) * size.height }
-                    ?? line.original.map { ($0.maxY + 0.005) * size.height } ?? bottom
-                let boxWidth = bounds.width + pad * 2
-                let boxHeight = bounds.height + pad * 2
-                let left = min(max(0, center * size.width - boxWidth / 2), max(0, size.width - boxWidth))
-                let box = CGRect(x: left, y: max(0, min(anchor, size.height) - boxHeight),
-                                 width: boxWidth, height: boxHeight)
-                UIColor.black.withAlphaComponent(0.8).setFill()
-                UIBezierPath(roundedRect: box, cornerRadius: pad).fill()
-                attributed.draw(with: CGRect(x: box.minX + pad, y: box.minY + pad,
-                                             width: bounds.width, height: bounds.height),
-                                options: [.usesLineFragmentOrigin], context: nil)
-                if line.original == nil, line.custom == nil { bottom = box.minY - pad }
+            for line in lines {
+                let area = line.area
+                let z = area.zone.rect
+                let zone = CGRect(x: z.minX * size.width, y: z.minY * size.height, width: z.width * size.width, height: z.height * size.height)
+                // A feliratzóna hátterének elsötétítése.
+                if area.zoneDim > 0 {
+                    UIColor.black.withAlphaComponent(CGFloat(area.zoneDim)).setFill()
+                    renderer.fill(zone)
+                }
+                let base = max(4, size.height * 0.04 * CGFloat(area.zoneFontScale))
+                let fontSize = ZoneText.fit(line.text, design: area.zoneFontDesign, bold: area.zoneBold, base: base,
+                                            width: zone.width * 0.96, height: zone.height)
+                let font = zoneUIFont(area.zoneFontDesign, size: fontSize, bold: area.zoneBold)
+                let text = attributed(line.text, font: font, area: area, speakerColor: line.speakerColor)
+                if area.zoneShowPrevious, !line.previous.isEmpty, line.previous != line.text {
+                    let previous = NSMutableAttributedString(attributedString: attributed(line.previous, font: zoneUIFont(area.zoneFontDesign, size: fontSize * 0.8, bold: area.zoneBold), area: area, speakerColor: nil))
+                    previous.addAttribute(.foregroundColor, value: UIColor(hexColor(area.color)).withAlphaComponent(0.5), range: NSRange(location: 0, length: previous.length))
+                    previous.append(NSAttributedString(string: "\n"))
+                    previous.append(text)
+                    draw(previous, in: zone, fontSize: fontSize, area: area)
+                } else {
+                    draw(text, in: zone, fontSize: fontSize, area: area)
+                }
             }
         }
         guard let cg = image.cgImage else { return nil }
         // A UIKit felülről, a Core Image alulról mér: a kép tükrözés nélkül jó, mert CGImage-ből készül.
         return CIImage(cgImage: cg)
+    }
+
+    private static func attributed(_ text: String, font: UIFont, area: ReadArea, speakerColor: String?) -> NSAttributedString {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        let color = UIColor(hexColor(area.color))
+        let result = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: color, .paragraphStyle: paragraph])
+        let (speaker, _) = TextMatch.splitSpeaker(text)
+        if area.zoneSpeakerColor, !speaker.isEmpty, let speakerColor, text.hasPrefix(speaker) {
+            result.addAttribute(.foregroundColor, value: UIColor(hexColor(speakerColor)),
+                                range: NSRange(location: 0, length: (speaker as NSString).length))
+        }
+        switch area.zoneEffect {
+        case "outline":
+            result.addAttributes([.strokeColor: UIColor.black, .strokeWidth: -4.0], range: NSRange(location: 0, length: result.length))
+        case "shadow":
+            let shadow = NSShadow()
+            shadow.shadowColor = UIColor.black.withAlphaComponent(0.9)
+            shadow.shadowBlurRadius = max(1, font.pointSize * 0.08)
+            shadow.shadowOffset = CGSize(width: 0, height: max(1, font.pointSize * 0.05))
+            result.addAttribute(.shadow, value: shadow, range: NSRange(location: 0, length: result.length))
+        default: break
+        }
+        return result
+    }
+
+    /// A szöveg a zóna közepére, a beállított színű és átlátszóságú dobozzal.
+    private static func draw(_ text: NSAttributedString, in zone: CGRect, fontSize: CGFloat, area: ReadArea) {
+        let pad = fontSize * 0.3
+        let bounds = text.boundingRect(with: CGSize(width: max(1, zone.width - pad * 2), height: .greatestFiniteMagnitude),
+                                       options: [.usesLineFragmentOrigin], context: nil).integral
+        let box = CGRect(x: zone.midX - (bounds.width + pad * 2) / 2, y: zone.midY - (bounds.height + pad * 0.8) / 2,
+                         width: bounds.width + pad * 2, height: bounds.height + pad * 0.8)
+        if area.zoneBoxOpacity > 0 {
+            UIColor(hexColor(area.zoneBoxColor)).withAlphaComponent(CGFloat(area.zoneBoxOpacity)).setFill()
+            UIBezierPath(roundedRect: box, cornerRadius: pad * 0.6).fill()
+        }
+        text.draw(with: CGRect(x: box.minX + pad, y: box.minY + pad * 0.4, width: bounds.width, height: bounds.height),
+                  options: [.usesLineFragmentOrigin], context: nil)
     }
 }
 

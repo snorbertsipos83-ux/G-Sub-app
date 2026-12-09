@@ -160,20 +160,7 @@ final class TVLink: ObservableObject {
         guard status == .connected else { return }
         let message: [String: Any] = [
             "type": "state",
-            "style": [
-                "fontScale": style.fontScale,
-                "backgroundOpacity": style.backgroundOpacity,
-                "bold": style.bold,
-                "box": style.box.rawValue,
-                "placement": style.placement.rawValue,
-                "verticalPosition": style.verticalPosition,
-                "width": style.width,
-                "horizontalPosition": style.horizontalPosition,
-                "matchOriginal": style.matchOriginal,
-                "boxWidthAdjust": style.boxWidthAdjust, "boxHeightAdjust": style.boxHeightAdjust,
-                "boxOffsetX": style.boxOffsetX, "boxOffsetY": style.boxOffsetY,
-                "paddingScale": style.paddingScale, "cornerRadius": style.cornerRadius, "lineSpacing": style.lineSpacing,
-            ],
+            "style": ["zones": true],
             "items": items,
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: message, options: [.sortedKeys]),
@@ -225,30 +212,23 @@ final class TVLink: ObservableObject {
             case .message: sample = "Jason: Hol vagy már?"
             case .other: sample = "Vice City"
             }
-            items.append(Self.item(text: sample, area: area, box: nil))
+            items.append(Self.item(text: sample, area: area, previous: area.zoneShowPrevious && area.kind == .dialogue ? "Jason: Nyugi, mindjárt megyek." : "", speakerColor: area.kind == .dialogue ? "f2c84b" : nil))
         }
         send(items: items, style: style)
     }
 
-    static func item(text: String, area: ReadArea, box: CGRect?, lineHeight: Double? = nil, lineCount: Int = 1, speakerColor: String? = nil, rows: [CGRect] = []) -> [String: Any] {
+    /// Egy zónapár kiírandó szövege a feliratzóna minden beállításával.
+    static func item(text: String, area: ReadArea, previous: String = "", speakerColor: String? = nil) -> [String: Any] {
+        let z = area.zone
         var item: [String: Any] = [
-            "text": text, "kind": area.kind.rawValue, "color": area.color, "fs": area.fontScale ?? 1,
-            "ax": area.region.clamped.x, "ay": area.region.clamped.y,
-            "aw": area.region.clamped.width, "ah": area.region.clamped.height,
+            "text": text, "kind": area.kind.rawValue, "color": area.color,
+            "zx": z.x, "zy": z.y, "zw": z.width, "zh": z.height,
+            "font": area.zoneFontDesign, "fs": area.zoneFontScale, "bold": area.zoneBold,
+            "effect": area.zoneEffect, "boxc": area.zoneBoxColor, "boxo": area.zoneBoxOpacity,
+            "dim": area.zoneDim,
         ]
-        if let box {
-            item["bx"] = Double(box.minX); item["by"] = Double(box.minY)
-            item["bw"] = Double(box.width); item["bh"] = Double(box.height)
-            if let lineHeight { item["lh"] = lineHeight; item["ln"] = lineCount }
-        }
-        if let speakerColor { item["sc"] = speakerColor }
-        // Az angol szöveg takarandó részei (soronként, vagy az egész terület).
-        let covers = area.coverRects(for: rows)
-        if !covers.isEmpty { item["covers"] = covers.map { [Double($0.minX), Double($0.minY), Double($0.width), Double($0.height)] } }
-        // A terület saját megjelenítési helye (ha van).
-        if area.display == "custom", let p = area.place { item["px"] = p.x; item["py"] = p.y; item["pw"] = p.width }
-        if area.display == "area" { item["inArea"] = true }
-        if area.display == "original" { item["atOriginal"] = true }
+        if area.zoneShowPrevious, !previous.isEmpty, previous != text { item["prev"] = previous }
+        if area.zoneSpeakerColor, let speakerColor { item["sc"] = speakerColor }
         return item
     }
 

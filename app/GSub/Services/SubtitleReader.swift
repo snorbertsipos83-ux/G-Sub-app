@@ -206,78 +206,6 @@ enum SubtitleReader {
                             format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
         return SpeakerColor.estimate(pixels: pixels, count: outW * outH)
     }
-
-    /// A felismert szövegsorok helye (bal felső sarokból mért, 0...1) egy keresési területen belül.
-    static func textBoxes(_ frame: CVPixelBuffer, in region: ScreenRegion) -> [CGRect] {
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.recognitionLanguages = ["en-US"]
-        request.usesLanguageCorrection = false
-        request.regionOfInterest = region.visionRect
-        request.minimumTextHeight = 0.012
-        guard (try? VNImageRequestHandler(cvPixelBuffer: frame, options: [:]).perform([request])) != nil else { return [] }
-        let roi = region.visionRect
-        return (request.results ?? []).compactMap { observation in
-            guard let candidate = observation.topCandidates(1).first, candidate.confidence > 0.4,
-                  candidate.string.range(of: "[A-Za-z]{2,}", options: .regularExpression) != nil else { return nil }
-            // A boundingBox a keresési területhez képest értendő: visszaalakítjuk a teljes képre.
-            let b = observation.boundingBox
-            let x = roi.minX + b.minX * roi.width
-            let yBottom = roi.minY + b.minY * roi.height
-            let h = b.height * roi.height
-            return CGRect(x: x, y: 1 - yBottom - h, width: b.width * roi.width, height: h)
-        }
-    }
-}
-
-/// A felirat és a feladat sávjának automatikus megkeresése a képen talált szövegsorokból.
-enum RegionDetector {
-    /// Ahol keresünk: a kép alsó fele, a sarkokat (térkép, kijelzők) kihagyva.
-    static let searchArea = ScreenRegion(x: 0.08, y: 0.45, width: 0.84, height: 0.53)
-
-    struct Result {
-        var dialogue: ScreenRegion?
-        var objective: ScreenRegion?
-    }
-
-    static func detect(from boxes: [CGRect]) -> Result {
-        // Csak a középre igazított, feliratméretű sorok számítanak.
-        let lines = boxes.filter { $0.height >= 0.012 && $0.height <= 0.08 && $0.width >= 0.04 && abs($0.midX - 0.5) < 0.3 }
-        guard !lines.isEmpty else { return Result() }
-        // Sorokba rendezés függőleges helyzet szerint.
-        var rows: [CGRect] = []
-        for box in lines.sorted(by: { $0.midY < $1.midY }) {
-            if let last = rows.last, abs(last.midY - box.midY) < max(last.height, box.height) * 0.6 {
-                rows[rows.count - 1] = last.union(box)
-            } else {
-                rows.append(box)
-            }
-        }
-        // A legnagyobb függőleges rés választja el a feliratot (fent) a feladattól (lent).
-        var split: Int?
-        var bestGap = 0.0
-        for i in 1..<max(rows.count, 1) where rows.count > 1 {
-            let gap = rows[i].minY - rows[i - 1].maxY
-            let lineHeight = (rows[i].height + rows[i - 1].height) / 2
-            if gap > lineHeight * 0.9, gap > bestGap { bestGap = gap; split = i }
-        }
-        if let split {
-            return Result(dialogue: band(Array(rows[..<split]), extraLines: 1),
-                          objective: band(Array(rows[split...]), extraLines: 0))
-        }
-        return Result(dialogue: band(rows, extraLines: 1), objective: nil)
-    }
-
-    /// Egy sorcsoportot körülvevő sáv: középre igazítva, szélesebbre hagyva a hosszabb mondatoknak,
-    /// és felfelé plusz sorokkal, mert a többsoros felirat felfelé nő.
-    private static func band(_ rows: [CGRect], extraLines: Int) -> ScreenRegion {
-        let union = rows.dropFirst().reduce(rows[0]) { $0.union($1) }
-        let lineHeight = rows.map(\.height).reduce(0, +) / Double(rows.count)
-        let width = min(max(union.width + 0.12, 0.6), 0.9)
-        let top = union.minY - lineHeight * (0.4 + Double(extraLines) * 1.3)
-        let bottom = union.maxY + lineHeight * 0.4
-        return ScreenRegion(x: union.midX - width / 2, y: top, width: width, height: bottom - top).clamped
-    }
 }
 
 /// Egy olvasási terület: a képnek az a része, ahonnan az app szöveget olvas ki és fordít.
@@ -330,46 +258,42 @@ struct ReadArea: Codable, Identifiable, Equatable {
     var region: ScreenRegion
     var enabled = true
     var color: String
-    /// A felirat helyének automatikus követése (csak párbeszédnél van értelme).
+    /// Régi beállítás (automatikus követés) – már nincs használatban.
     var follow = false
-    /// Saját betűméret ennél a területnél (a fő betűmérethez képest; nil = 100%).
-    var fontScale: Double?
-    /// Hol jelenjen meg a fordítás: "original" = az angol szöveg helyén, "area" = az olvasási dobozban (kitöltve),
-    /// "custom" = saját helyen. nil = alapértelmezés (párbeszéd a „Felirat megjelenése” szerint, minden más az angol helyén).
-    var display: String?
-    /// A saját hely (ha "custom").
-    var place: DisplayPlace?
-    /// Fix helyen megjelenő feliratnál az egész olvasási terület takarása.
-    var coverWholeArea: Bool?
     /// Csak a sötét (fekete) feliratháttéren lévő szöveget olvassa.
     var darkBackgroundOnly: Bool?
 
-    func coverRects(for rows: [CGRect]) -> [CGRect] {
-        let bounds = CGRect(x: 0, y: 0, width: 1, height: 1)
-        if coverWholeArea == true { return [region.rect] }
-        return rows.map { $0.insetBy(dx: -0.008, dy: -0.007).intersection(bounds) }
-            .filter { !$0.isEmpty }
-    }
+    // MARK: Feliratzóna: ahol a fordítás megjelenik, és hogyan néz ki
 
-    func displayMode(_ style: SubtitleStyle) -> String {
-        display ?? ((kind == .dialogue && style.placement == .custom) ? "custom" : "original")
-    }
+    /// A feliratzóna helye és mérete (nil = ugyanott, ahol az olvasási zóna).
+    var show: ScreenRegion?
+    /// Betűtípus: "default", "rounded", "serif", "mono".
+    var fontDesign: String?
+    /// Betűméret (1 = alap).
+    var fontScale: Double?
+    var bold: Bool?
+    /// Kiemelés: "none", "shadow", "outline".
+    var effect: String?
+    /// A szöveg körüli doboz színe (hex) és átlátszósága (0 = nincs doboz).
+    var boxColor: String?
+    var boxOpacity: Double?
+    /// A feliratzóna hátterének elsötétítése (0…1; 1 = teljesen takar).
+    var dim: Double?
+    /// Az előző sor halványan fent marad.
+    var showPrevious: Bool?
+    /// A beszélő neve a játékban látott színnel.
+    var speakerColor: Bool?
 
-    /// A saját hely, ha a fordítás oda kerül.
-    func customPlace(_ style: SubtitleStyle) -> DisplayPlace? {
-        guard displayMode(style) == "custom" else { return nil }
-        return place ?? customPlaceDefault(style)
-    }
-    func usesCustomPlace(_ style: SubtitleStyle) -> Bool { displayMode(style) != "original" }
-
-    /// Kiinduló saját hely: párbeszédnél a „Felirat megjelenése” helye, különben a terület alja.
-    func customPlaceDefault(_ style: SubtitleStyle) -> DisplayPlace {
-        if kind == .dialogue && style.placement == .custom {
-            return DisplayPlace(x: style.horizontalPosition, y: style.verticalPosition, width: style.width)
-        }
-        let r = region.clamped
-        return DisplayPlace(x: r.x + r.width / 2, y: r.y + r.height, width: r.width)
-    }
+    var zone: ScreenRegion { (show ?? region).clamped }
+    var zoneFontDesign: String { fontDesign ?? "default" }
+    var zoneFontScale: Double { fontScale ?? 1 }
+    var zoneBold: Bool { bold ?? true }
+    var zoneEffect: String { effect ?? "shadow" }
+    var zoneBoxColor: String { boxColor ?? "000000" }
+    var zoneBoxOpacity: Double { boxOpacity ?? 0.75 }
+    var zoneDim: Double { dim ?? 0 }
+    var zoneShowPrevious: Bool { showPrevious ?? false }
+    var zoneSpeakerColor: Bool { speakerColor ?? true }
 
     init(name: String? = nil, kind: Kind, region: ScreenRegion, enabled: Bool = true, follow: Bool = false) {
         self.name = name ?? kind.title
@@ -379,13 +303,6 @@ struct ReadArea: Codable, Identifiable, Equatable {
         self.color = kind.defaultColor
         self.follow = follow
     }
-}
-
-/// A fordítás saját helye: vízszintes közép, a doboz alja és szélessége (a kép méretéhez viszonyítva).
-struct DisplayPlace: Codable, Equatable {
-    var x = 0.5
-    var y = 0.85
-    var width = 0.6
 }
 
 /// Ismert játékok bevált olvasási területei.

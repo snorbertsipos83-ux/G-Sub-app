@@ -1,23 +1,30 @@
 import SwiftUI
 
-/// Az olvasási területek beállítása a játék képén: hozzáadás, mozgatás, átméretezés, finomhangolás.
-/// Játék közben élő képet mutat, egyébként a legutóbb elmentett képkockát.
+/// Mintaszöveg az előnézethez.
+func sampleText(for kind: ReadArea.Kind) -> String {
+    switch kind {
+    case .dialogue: return "Lucia: Na, gyere már, nincs egész napunk!"
+    case .objective: return "Menj az őrrel az ajtóhoz."
+    case .info: return "Nyomd meg a gombot a futáshoz."
+    case .message: return "Jason: Hol vagy már?"
+    case .other: return "Vice City"
+    }
+}
+
+/// A zónapárok beállítása a játék képén.
+/// Minden pár: egy olvasási zóna (ahonnan az angol szöveget olvassa) és egy feliratzóna (ahol a magyar megjelenik).
+/// Mindkettő húzással mozgatható, a sarkánál méretezhető; a feliratzóna kinézete itt állítható.
 struct AreaEditorView: View {
     @Binding var areas: [ReadArea]
-    @EnvironmentObject private var store: AppStore
     /// Élő kép forrása (játék közben); ha nincs, az elmentett képkocka látszik.
     var liveImage: (() async -> UIImage?)?
-    /// A területekből éppen kiolvasott angol szöveg (játék közben).
+    /// Az olvasási zónákból éppen kiolvasott angol szöveg (játék közben).
     var preview: ((UUID) -> String)?
-    /// Automatikus feliratkeresés (játék közben).
-    var detect: (([ScreenRegion]) async -> ScreenRegion?)?
     let reset: () -> Void
     let done: () -> Void
 
     @State private var image: UIImage? = FrameSnapshot.load()
     @State private var selected: UUID?
-    @State private var detecting = false
-    @State private var note: String?
     @State private var confirmDelete = false
 
     private var selectedIndex: Int? { areas.firstIndex { $0.id == selected } }
@@ -29,7 +36,7 @@ struct AreaEditorView: View {
                 if landscape {
                     HStack(spacing: 0) {
                         canvas.frame(maxWidth: .infinity, maxHeight: .infinity)
-                        panel.frame(width: min(340, geometry.size.width * 0.4))
+                        panel.frame(width: min(360, geometry.size.width * 0.42))
                     }
                 } else {
                     VStack(spacing: 0) {
@@ -42,7 +49,7 @@ struct AreaEditorView: View {
         .background(Color.black.ignoresSafeArea())
         .task { await refreshImage() }
         .onAppear { if selected == nil { selected = areas.first(where: \.enabled)?.id ?? areas.first?.id } }
-        .confirmationDialog("Törlöd ezt a területet?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .confirmationDialog("Törlöd ezt a zónapárt?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Törlés", role: .destructive) {
                 if let i = selectedIndex { areas.remove(at: i); selected = areas.first?.id }
             }
@@ -50,7 +57,7 @@ struct AreaEditorView: View {
         }
     }
 
-    // MARK: - Kép a területekkel
+    // MARK: - Kép a zónákkal
 
     private var canvas: some View {
         GeometryReader { geometry in
@@ -58,100 +65,49 @@ struct AreaEditorView: View {
             ZStack(alignment: .topLeading) {
                 Color.black
                 if let image {
-                    Image(uiImage: image)
-                        .resizable()
-                        .frame(width: video.width, height: video.height)
+                    Image(uiImage: image).resizable().frame(width: video.width, height: video.height)
                         .offset(x: video.minX, y: video.minY)
                 } else {
                     Text("Még nincs elmentett játékkép. Kapcsolódj egyszer a PS5-höz, és itt is látszani fog.")
                         .font(.footnote).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center)
                         .padding().frame(width: geometry.size.width, height: geometry.size.height)
                 }
-                // A nem kijelölt területek alul, a kijelölt felül, hogy könnyű legyen megfogni.
+                // A többi pár olvasási zónája halványan, koppintással kijelölhető.
                 ForEach($areas) { $area in
                     if area.enabled && area.id != selected {
-                        AreaBox(area: $area, video: video, selected: false, preview: preview?(area.id) ?? "",
-                                duplicate: { duplicate(area.id) }) {
-                            selected = area.id
-                        }
+                        ZoneBox(region: $area.region, video: video, color: hexColor(area.color), title: area.name,
+                                dashed: false, selected: false) { selected = area.id }
                     }
                 }
                 if let i = selectedIndex, areas[i].enabled {
-                    AreaBox(area: $areas[i], video: video, selected: true, preview: preview?(areas[i].id) ?? "",
-                            duplicate: { duplicate(areas[i].id) }) {}
-                    if areas[i].displayMode(store.style) == "custom" {
-                        PlaceBox(area: $areas[i], video: video, fallback: areas[i].customPlaceDefault(store.style))
+                    // A kijelölt pár: a feliratzóna a mintaszöveggel, szaggatott kerettel, és az olvasási zóna.
+                    let z = areas[i].zone.rect
+                    ZStack {
+                        if areas[i].zoneDim > 0 { Rectangle().fill(Color.black.opacity(areas[i].zoneDim)) }
+                        ZoneText(channel: sampleChannel(areas[i]),
+                                 zoneSize: CGSize(width: z.width * video.width, height: z.height * video.height),
+                                 videoHeight: video.height)
                     }
+                    .frame(width: z.width * video.width, height: z.height * video.height)
+                    .offset(x: video.minX + z.minX * video.width, y: video.minY + z.minY * video.height)
+                    .allowsHitTesting(false)
+                    ZoneBox(region: $areas[i].region, video: video, color: hexColor(areas[i].color),
+                            title: "Olvasás: " + areas[i].name, dashed: false, selected: true,
+                            note: preview?(areas[i].id) ?? "") {}
+                    ZoneBox(region: Binding(get: { areas[i].zone }, set: { areas[i].show = $0 }), video: video,
+                            color: .white, title: "Felirat", dashed: true, selected: true) {}
                 }
             }
             .clipped()
         }
     }
 
-    /// Hová kerüljön ennek a területnek a fordítása, és a saját hely beállítása.
-    @ViewBuilder
-    private func displayControls(_ i: Int) -> some View {
-        let mode = Binding(get: { areas[i].displayMode(store.style) }, set: { value in
-            areas[i].display = value
-            if value == "custom" && areas[i].place == nil { areas[i].place = areas[i].customPlaceDefault(store.style) }
-        })
-        Picker("A fordítás helye", selection: mode) {
-            Text("Ahol az angol szöveg van").tag("original")
-            Text("Az olvasási dobozban").tag("area")
-            Text("Saját helyen").tag("custom")
-        }
-        if areas[i].displayMode(store.style) == "custom" {
-            placeSlider(i, "Vízszintes helyzet (közép)", \.x, 0...1)
-            placeSlider(i, "Magasság a képen (alja)", \.y, 0.05...1)
-            placeSlider(i, "Szélesség", \.width, 0.05...1)
-            Text("A képen a szaggatott „Fordítás helye” dobozt húzással is mozgathatod.").font(.footnote).foregroundStyle(.secondary)
-        }
-    }
-
-    private func placeSlider(_ i: Int, _ title: String, _ key: WritableKeyPath<DisplayPlace, Double>, _ range: ClosedRange<Double>) -> some View {
-        let value = Binding(get: { (areas[i].place ?? areas[i].customPlaceDefault(store.style))[keyPath: key] },
-                            set: { v in var p = areas[i].place ?? areas[i].customPlaceDefault(store.style); p[keyPath: key] = v; areas[i].place = p })
-        return VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Text(title)
-                Spacer()
-                Text(String(format: "%.1f%%", value.wrappedValue * 100)).foregroundStyle(.secondary).monospacedDigit()
-                Stepper("", value: value, in: range, step: 0.0025).labelsHidden()
-            }
-            Slider(value: value, in: range)
-        }
-    }
-
-    /// Saját betűméret ennél a területnél (a „Felirat megjelenése” betűméretéhez képest).
-    private func areaFontScale(_ i: Int) -> some View {
-        let value = Binding(get: { areas[i].fontScale ?? 1 }, set: { areas[i].fontScale = $0 })
-        return VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Text("Betűméret ennél a területnél")
-                Spacer()
-                Text("\(Int((value.wrappedValue * 100).rounded()))%").foregroundStyle(.secondary).monospacedDigit()
-                Stepper("", value: value, in: 0.1...4, step: 0.01).labelsHidden()
-            }
-            Slider(value: value, in: 0.1...4)
-        }
-    }
-
-    /// Másolat a területről (ugyanaz a fajta, méret és szín), közvetlenül alatta vagy fölötte, hogy máshová húzható legyen.
-    private func duplicate(_ id: UUID) {
-        guard let i = areas.firstIndex(where: { $0.id == id }) else { return }
-        let source = areas[i]
-        var copy = ReadArea(name: source.name + " (másolat)", kind: source.kind, region: source.region, enabled: true, follow: false)
-        copy.color = source.color
-        copy.fontScale = source.fontScale
-        copy.coverWholeArea = source.coverWholeArea
-        copy.darkBackgroundOnly = source.darkBackgroundOnly
-        var r = source.region
-        let below = r.y + r.height * 2 + 0.01 <= 1
-        r.y = below ? r.y + r.height + 0.01 : max(0, r.y - r.height - 0.01)
-        if !below && r.y == 0 { r.x = min(1 - r.width, r.x + 0.05) }
-        copy.region = r.clamped
-        areas.append(copy)
-        selected = copy.id
+    private func sampleChannel(_ area: ReadArea) -> SubtitleChannel {
+        let channel = SubtitleChannel(area: area)
+        channel.hungarian = sampleText(for: area.kind)
+        if area.zoneShowPrevious { channel.previous = "Jason: Nyugi, mindjárt megyek." }
+        channel.speakerColor = "64d2ff"
+        return channel
     }
 
     private func refreshImage() async {
@@ -167,114 +123,124 @@ struct AreaEditorView: View {
     private var panel: some View {
         NavigationStack {
             Form {
- Group {
-                if let i = selectedIndex {
-                    Section("Kijelölt terület") {
-                        TextField("Név", text: $areas[i].name)
-                        Picker("Fajta", selection: Binding(get: { areas[i].kind }, set: { kind in
-                            if areas[i].color == areas[i].kind.defaultColor { areas[i].color = kind.defaultColor }
-                            areas[i].kind = kind
-                            if kind != .dialogue { areas[i].follow = false }
-                        })) {
-                            ForEach(ReadArea.Kind.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
-                        }
-                        Toggle("Bekapcsolva", isOn: $areas[i].enabled)
-                        Toggle("Csak fekete hátterű szöveg (feliratháttér)", isOn: Binding(
-                            get: { areas[i].darkBackgroundOnly ?? false },
-                            set: { areas[i].darkBackgroundOnly = $0 }
-                        ))
-                        Toggle("Teljes olvasási terület takarása", isOn: Binding(
-                            get: { areas[i].coverWholeArea ?? false },
-                            set: { areas[i].coverWholeArea = $0 }
-                        ))
-                        areaFontScale(i)
-                        displayControls(i)
-                        ColorPicker("Szöveg színe", selection: colorBinding(i), supportsOpacity: false)
-                        if areas[i].kind == .dialogue {
-                            Toggle("Felirat helyének követése", isOn: $areas[i].follow)
-                        }
-                        fine("Bal szél", \.x, i)
-                        fine("Felső szél", \.y, i)
-                        fine("Szélesség", \.width, i)
-                        fine("Magasság", \.height, i)
-                        if let detect {
+                Group {
+                    Section {
+                        ForEach(areas) { area in
                             Button {
-                                runDetection(detect, index: i)
+                                selected = area.id
                             } label: {
-                                Label(detecting ? "Keresés…" : "Felirat automatikus megkeresése", systemImage: "viewfinder")
+                                HStack {
+                                    Circle().fill(hexColor(area.color)).frame(width: 12, height: 12)
+                                    Text(area.name).foregroundStyle(.primary)
+                                        .fontWeight(area.id == selected ? .bold : .regular)
+                                    Spacer()
+                                    if !area.enabled { Text("ki").foregroundStyle(.secondary) }
+                                    if area.id == selected { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                                }
                             }
-                            .disabled(detecting)
                         }
-                        if let note { Text(note).font(.footnote).foregroundStyle(.secondary) }
-                        Button {
-                            duplicate(areas[i].id)
+                        Menu {
+                            ForEach(ReadArea.Kind.allCases) { kind in
+                                Button { add(kind) } label: { Label(kind.title, systemImage: kind.symbol) }
+                            }
                         } label: {
-                            Label("Terület duplikálása", systemImage: "plus.square.on.square")
+                            Label("Új zónapár", systemImage: "plus")
                         }
-                        Button("Terület törlése", role: .destructive) { confirmDelete = true }
+                    } header: {
+                        Text("Zónapárok")
+                    } footer: {
+                        Text("Minden pár egy olvasási zónából (színes keret: innen olvassa az angolt) és egy feliratzónából (szaggatott fehér keret: itt jelenik meg a magyar) áll. Mindkettőt húzással mozgatod, a jobb alsó sarkánál méretezed.")
+                    }
+
+                    if let i = selectedIndex {
+                        Section("Olvasási zóna") {
+                            TextField("Név", text: $areas[i].name)
+                            Picker("Fajta", selection: Binding(get: { areas[i].kind }, set: { kind in
+                                if areas[i].color == areas[i].kind.defaultColor { areas[i].color = kind.defaultColor }
+                                areas[i].kind = kind
+                            })) {
+                                ForEach(ReadArea.Kind.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                            }
+                            Toggle("Bekapcsolva", isOn: $areas[i].enabled)
+                            Toggle("Csak fekete hátterű szöveg", isOn: Binding(
+                                get: { areas[i].darkBackgroundOnly ?? false }, set: { areas[i].darkBackgroundOnly = $0 }))
+                            regionSliders(Binding(get: { areas[i].region }, set: { areas[i].region = $0 }))
+                        }
+
+                        Section {
+                            Picker("Betűtípus", selection: Binding(get: { areas[i].zoneFontDesign }, set: { areas[i].fontDesign = $0 })) {
+                                ForEach(zoneFontChoices, id: \.id) { Text($0.title).tag($0.id) }
+                            }
+                            .pickerStyle(.segmented)
+                            fine("Betűméret", Binding(get: { areas[i].zoneFontScale }, set: { areas[i].fontScale = $0 }), 0.2...5, 0.01)
+                            Toggle("Félkövér", isOn: Binding(get: { areas[i].zoneBold }, set: { areas[i].bold = $0 }))
+                            ColorPicker("Betűszín", selection: hexBinding(Binding(get: { areas[i].color }, set: { areas[i].color = $0 })),
+                                        supportsOpacity: false)
+                            Picker("Kiemelés", selection: Binding(get: { areas[i].zoneEffect }, set: { areas[i].effect = $0 })) {
+                                ForEach(zoneEffectChoices, id: \.id) { Text($0.title).tag($0.id) }
+                            }
+                            .pickerStyle(.segmented)
+                            ColorPicker("Doboz színe", selection: hexBinding(Binding(get: { areas[i].zoneBoxColor },
+                                                                                       set: { areas[i].boxColor = $0 })),
+                                        supportsOpacity: false)
+                            fine("Doboz láthatósága", Binding(get: { areas[i].zoneBoxOpacity }, set: { areas[i].boxOpacity = $0 }), 0...1, 0.01)
+                            fine("Háttér elsötétítése", Binding(get: { areas[i].zoneDim }, set: { areas[i].dim = $0 }), 0...1, 0.01)
+                            Toggle("Előző sor halványan", isOn: Binding(get: { areas[i].zoneShowPrevious }, set: { areas[i].showPrevious = $0 }))
+                            Toggle("Beszélő neve a játék színével", isOn: Binding(get: { areas[i].zoneSpeakerColor }, set: { areas[i].speakerColor = $0 }))
+                            regionSliders(Binding(get: { areas[i].zone }, set: { areas[i].show = $0 }))
+                            Button("Feliratzóna pontosan az olvasási zónára") { areas[i].show = nil }
+                        } header: {
+                            Text("Feliratzóna (a magyar szöveg)")
+                        } footer: {
+                            Text("A háttér elsötétítése a teljes feliratzónát sötétíti: 100%-nál teljesen eltakarja alatta az angolt. A doboz a szöveg körüli háttér (0% = nincs doboz). Ha a szöveg nem fér el a zónában, a betű magától kisebb lesz.")
+                        }
+
+                        Section {
+                            Button { duplicate(areas[i].id) } label: { Label("Zónapár duplikálása", systemImage: "plus.square.on.square") }
+                            Button("Zónapár törlése", role: .destructive) { confirmDelete = true }
+                        }
+                    }
+
+                    Section {
+                        Button("Visszaállítás alapra", role: .destructive) { reset(); selected = areas.first?.id }
                     }
                 }
-
-                Section {
-                    ForEach($areas) { $area in
-                        HStack {
-                            Image(systemName: area.kind.symbol).foregroundStyle(hexColor(area.color))
-                            Text(area.name)
-                                .fontWeight(area.id == selected ? .semibold : .regular)
-                            Spacer()
-                            Toggle("", isOn: $area.enabled).labelsHidden()
-                        }
-                        .contentShape(Rectangle())
-                        .onTapGesture { selected = area.id }
-                        .listRowBackground(area.id == selected ? Color.accentColor.opacity(0.25) : Color.white.opacity(0.07))
-                    }
-                    .onMove { areas.move(fromOffsets: $0, toOffset: $1) }
-                    Menu {
-                        ForEach(ReadArea.Kind.allCases) { kind in
-                            Button { add(kind) } label: { Label(kind.title, systemImage: kind.symbol) }
-                        }
-                    } label: {
-                        Label("Új terület", systemImage: "plus.circle.fill")
-                    }
-                } header: {
-                    Text("Területek")
-                } footer: {
-                    Text("Koppints egy területre a képen vagy a listában. Húzással mozgatod, a sarkánál méretezed; a csúszkákkal pontosan beállíthatod. Minél szorosabb a terület, annál gyorsabb és pontosabb a felismerés.")
-                }
-
-                Section {
-                    Button("Visszaállítás alapra", role: .destructive, action: reset)
-                }
-            }.listRowBackground(GlassRowBackground())
-}
-            .navigationTitle("Olvasási területek")
-        .gsubForm()
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Kész", action: done).bold() } }
-        }
-    }
-
-    private func fine(_ title: String, _ key: WritableKeyPath<ScreenRegion, Double>, _ i: Int) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(title).font(.footnote)
-                Spacer()
-                Text(String(format: "%.1f%%", areas[i].region[keyPath: key] * 100)).font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                .listRowBackground(GlassRowBackground())
             }
-            Slider(value: Binding(get: { areas[i].region[keyPath: key] }, set: { value in
-                var region = areas[i].region
-                region[keyPath: key] = value
-                areas[i].region = region.clamped
-                areas[i].follow = false
-            }), in: (key == \ScreenRegion.width ? 0.05 : key == \ScreenRegion.height ? 0.03 : 0)...1)
+            .navigationTitle("Zónák")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Kész", action: done) } }
+            .gsubForm()
         }
     }
 
-    private func colorBinding(_ i: Int) -> Binding<Color> {
-        Binding(get: { hexColor(areas[i].color) }, set: { selected in
+    /// Bal szél, felső szél, szélesség, magasság csúszkával és +/− gombbal.
+    @ViewBuilder
+    private func regionSliders(_ region: Binding<ScreenRegion>) -> some View {
+        fine("Bal szél", Binding(get: { region.wrappedValue.x }, set: { var r = region.wrappedValue; r.x = $0; region.wrappedValue = r.clamped }), 0...1, 0.0025)
+        fine("Felső szél", Binding(get: { region.wrappedValue.y }, set: { var r = region.wrappedValue; r.y = $0; region.wrappedValue = r.clamped }), 0...1, 0.0025)
+        fine("Szélesség", Binding(get: { region.wrappedValue.width }, set: { var r = region.wrappedValue; r.width = $0; region.wrappedValue = r.clamped }), 0.05...1, 0.0025)
+        fine("Magasság", Binding(get: { region.wrappedValue.height }, set: { var r = region.wrappedValue; r.height = $0; region.wrappedValue = r.clamped }), 0.03...1, 0.0025)
+    }
+
+    private func fine(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>, _ step: Double) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text(step < 0.01 ? String(format: "%.1f%%", value.wrappedValue * 100) : "\(Int((value.wrappedValue * 100).rounded()))%")
+                    .foregroundStyle(.secondary).monospacedDigit()
+                Stepper("", value: value, in: range, step: step).labelsHidden()
+            }
+            Slider(value: value, in: range)
+        }
+    }
+
+    private func hexBinding(_ hex: Binding<String>) -> Binding<Color> {
+        Binding(get: { hexColor(hex.wrappedValue) }, set: { selected in
             var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
             guard UIColor(selected).getRed(&r, green: &g, blue: &b, alpha: &a) else { return }
-            areas[i].color = String(format: "%02x%02x%02x", Int(max(0, min(1, r)) * 255), Int(max(0, min(1, g)) * 255), Int(max(0, min(1, b)) * 255))
+            hex.wrappedValue = String(format: "%02x%02x%02x", Int(max(0, min(1, r)) * 255), Int(max(0, min(1, g)) * 255), Int(max(0, min(1, b)) * 255))
         })
     }
 
@@ -286,129 +252,85 @@ struct AreaEditorView: View {
         selected = area.id
     }
 
-    private func runDetection(_ detect: @escaping ([ScreenRegion]) async -> ScreenRegion?, index i: Int) {
-        detecting = true
-        note = "Keresem a szöveget, tartsd a képen a feliratot…"
-        let id = areas[i].id
-        let others = areas.filter { $0.enabled && $0.id != id }.map(\.region)
-        Task {
-            let found = await detect(others)
-            detecting = false
-            if let found, let index = areas.firstIndex(where: { $0.id == id }) {
-                areas[index].region = found
-                note = "Megvan, a terület a talált felirathoz igazodott."
-            } else {
-                note = "Nem találtam szöveget. Próbáld újra, amikor felirat látszik a képen."
-            }
+    /// Másolat a zónapárról (minden beállításával), közvetlenül alatta vagy fölötte, hogy máshová húzható legyen.
+    private func duplicate(_ id: UUID) {
+        guard let i = areas.firstIndex(where: { $0.id == id }) else { return }
+        var copy = areas[i]
+        copy.id = UUID()
+        copy.name = areas[i].name + " (másolat)"
+        copy.enabled = true
+        func moved(_ r: ScreenRegion) -> ScreenRegion {
+            var r = r
+            let below = r.y + r.height * 2 + 0.01 <= 1
+            r.y = below ? r.y + r.height + 0.01 : max(0, r.y - r.height - 0.01)
+            return r.clamped
         }
+        copy.region = moved(areas[i].region)
+        if let show = areas[i].show { copy.show = moved(show) }
+        areas.append(copy)
+        selected = copy.id
     }
 }
 
-/// Egy terület a képen: húzással mozgatható, a jobb alsó sarkánál méretezhető.
-private struct AreaBox: View {
-    @Binding var area: ReadArea
+/// Egy zóna a képen: keret a nevével; kijelölve húzással mozgatható, a jobb alsó sarkánál méretezhető.
+private struct ZoneBox: View {
+    @Binding var region: ScreenRegion
     let video: CGRect
+    let color: Color
+    let title: String
+    let dashed: Bool
     let selected: Bool
-    let preview: String
-    var duplicate: (() -> Void)? = nil
+    var note: String = ""
     let select: () -> Void
     @State private var start: ScreenRegion?
 
     var body: some View {
-        let r = area.region.clamped
-        let frame = CGRect(x: video.minX + r.x * video.width, y: video.minY + r.y * video.height,
+        let r = region.rect
+        let frame = CGRect(x: video.minX + r.minX * video.width, y: video.minY + r.minY * video.height,
                            width: r.width * video.width, height: r.height * video.height)
-        let color = hexColor(area.color)
         ZStack(alignment: .topLeading) {
             Rectangle()
-                .strokeBorder(color, style: StrokeStyle(lineWidth: selected ? 2.5 : 1.5, dash: selected ? [] : [6, 4]))
-                .background(color.opacity(selected ? 0.18 : 0.08))
+                .strokeBorder(color, style: StrokeStyle(lineWidth: selected ? 2.5 : 1.5, dash: dashed ? [6, 4] : []))
+                .background(color.opacity(dashed ? 0.04 : (selected ? 0.12 : 0.06)))
                 .contentShape(Rectangle())
                 .onTapGesture(perform: select)
-                // Nyomva tartva: duplikálás (máshová is be lehet tenni ugyanilyen területet).
-                .contextMenu {
-                    Button { duplicate?() } label: { Label("Duplikálás", systemImage: "plus.square.on.square") }
-                }
                 .gesture(DragGesture()
                     .onChanged { value in
-                        let base = start ?? area.region
-                        if start == nil { start = area.region }
-                        area.follow = false
-                        area.region = ScreenRegion(x: base.x + value.translation.width / video.width,
-                                                   y: base.y + value.translation.height / video.height,
-                                                   width: base.width, height: base.height).clamped
+                        guard selected else { return }
+                        let base = start ?? region
+                        if start == nil { start = region }
+                        var moved = base
+                        moved.x = base.x + value.translation.width / video.width
+                        moved.y = base.y + value.translation.height / video.height
+                        region = moved.clamped
                     }
-                    .onEnded { _ in start = nil }, including: selected ? .all : .subviews)
-            HStack(spacing: 3) {
-                Image(systemName: area.kind.symbol)
-                Text(area.name)
+                    .onEnded { _ in start = nil })
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.caption2.bold()).foregroundStyle(.black)
+                    .padding(.horizontal, 4).background(color)
+                if !note.isEmpty {
+                    Text(note).font(.caption2).foregroundStyle(.white).lineLimit(2)
+                        .padding(.horizontal, 4).background(.black.opacity(0.6))
+                }
             }
-            .font(.system(size: 10, weight: .bold))
-            .foregroundStyle(.black)
-            .padding(.horizontal, 4).padding(.vertical, 1)
-            .background(color)
             .allowsHitTesting(false)
-            if selected, !preview.isEmpty {
-                Text(preview).font(.system(size: 10)).foregroundStyle(.white).lineLimit(2)
-                    .padding(.horizontal, 4).background(.black.opacity(0.7))
-                    .offset(y: 16)
-                    .allowsHitTesting(false)
-            }
             if selected {
-                Circle()
-                    .fill(color)
-                    .frame(width: 28, height: 28)
-                    .overlay(Image(systemName: "arrow.up.left.and.arrow.down.right").font(.caption2.bold()).foregroundStyle(.black))
+                Circle().fill(color).frame(width: 26, height: 26)
+                    .overlay(Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 11, weight: .bold)).foregroundStyle(.black))
                     .position(x: frame.width, y: frame.height)
                     .gesture(DragGesture()
                         .onChanged { value in
-                            let base = start ?? area.region
-                            if start == nil { start = area.region }
-                            area.follow = false
-                            area.region = ScreenRegion(x: base.x, y: base.y,
-                                                       width: base.width + value.translation.width / video.width,
-                                                       height: base.height + value.translation.height / video.height).clamped
+                            let base = start ?? region
+                            if start == nil { start = region }
+                            var resized = base
+                            resized.width = base.width + value.translation.width / video.width
+                            resized.height = base.height + value.translation.height / video.height
+                            region = resized.clamped
                         }
                         .onEnded { _ in start = nil })
             }
         }
         .frame(width: frame.width, height: frame.height)
-        .offset(x: frame.minX, y: frame.minY)
-    }
-}
-
-/// A fordítás saját helye a képen: szaggatott doboz, húzással mozgatható.
-private struct PlaceBox: View {
-    @Binding var area: ReadArea
-    let video: CGRect
-    let fallback: DisplayPlace
-    @State private var start: DisplayPlace?
-
-    var body: some View {
-        let p = area.place ?? fallback
-        let height = video.height * 0.08
-        let width = video.width * p.width
-        let frame = CGRect(x: video.minX + video.width * p.x - width / 2, y: video.minY + video.height * p.y - height,
-                           width: width, height: height)
-        let color = hexColor(area.color)
-        ZStack {
-            RoundedRectangle(cornerRadius: 4)
-                .strokeBorder(color, style: StrokeStyle(lineWidth: 2, dash: [3, 3]))
-                .background(Color.black.opacity(0.35))
-            Text("Fordítás helye").font(.caption2.bold()).foregroundStyle(color)
-        }
-        .frame(width: frame.width, height: frame.height)
-        .contentShape(Rectangle())
-        .gesture(DragGesture()
-            .onChanged { value in
-                let base = start ?? p
-                if start == nil { start = p }
-                var moved = base
-                moved.x = min(max(base.x + value.translation.width / video.width, 0), 1)
-                moved.y = min(max(base.y + value.translation.height / video.height, 0.05), 1)
-                area.place = moved
-            }
-            .onEnded { _ in start = nil })
         .offset(x: frame.minX, y: frame.minY)
     }
 }
