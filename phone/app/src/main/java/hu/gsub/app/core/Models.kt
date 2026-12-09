@@ -86,7 +86,7 @@ data class ReadArea(
     /** Régi beállítás (automatikus követés) – már nincs használatban. */
     val follow: Boolean = false,
     /** Csak a sötét (fekete) feliratháttéren lévő szöveget olvassa. */
-    val darkBackgroundOnly: Boolean = false,
+    val darkBackgroundOnly: Boolean? = null,
     // Feliratzóna: ahol a fordítás megjelenik, és hogyan néz ki.
     /** A feliratzóna helye és mérete (null = ugyanott, ahol az olvasási zóna). */
     val show: ScreenRegion? = null,
@@ -108,6 +108,8 @@ data class ReadArea(
     val speakerColor: Boolean = true,
 ) {
     val zone: ScreenRegion get() = (show ?: region).clamped
+    /** Alapból a párbeszéd-zóna csak a fekete feliratháttéren lévő szöveget olvassa (autók matricái, táblák kimaradnak). */
+    val readsDarkOnly: Boolean get() = darkBackgroundOnly ?: (kind == AreaKind.DIALOGUE)
 }
 
 object AreaPresets {

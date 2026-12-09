@@ -213,7 +213,7 @@ private fun Panel(selectedId: String?, select: (String?) -> Unit, onDone: () -> 
                     }
                 }
                 ToggleRow("Bekapcsolva", sel.enabled) { update(sel.copy(enabled = it)) }
-                ToggleRow("Csak fekete hátterű szöveg", sel.darkBackgroundOnly) { update(sel.copy(darkBackgroundOnly = it)) }
+                ToggleRow("Csak fekete hátterű szöveg", sel.readsDarkOnly) { update(sel.copy(darkBackgroundOnly = it)) }
                 regionRows(sel.region) { update(sel.copy(region = it)) }
             }
             section("Feliratzóna", "Itt jelenik meg a fordítás. A képen a szaggatott fehér „Felirat” keretet húzással mozgatod, a sarkánál méretezed.") {

@@ -152,6 +152,8 @@ enum SubtitleReader {
     static func looksLikeLabel(_ text: String) -> Bool {
         let t = text.trimmingCharacters(in: .whitespaces)
         if !TextMatch.splitSpeaker(t).speaker.isEmpty { return false }
+        // Csupa nagybetűs rövid kiírás (matrica, felirat egy autón vagy táblán): a párbeszéd kis- és nagybetűs.
+        if !t.contains(where: \.isLowercase), t.split(separator: " ").count <= 5 { return true }
         if let last = t.last, ".!?…\"'”-".contains(last) { return false }
         return t.split(separator: " ").count <= 2
     }
@@ -262,6 +264,8 @@ struct ReadArea: Codable, Identifiable, Equatable {
     var follow = false
     /// Csak a sötét (fekete) feliratháttéren lévő szöveget olvassa.
     var darkBackgroundOnly: Bool?
+    /// Alapból a párbeszéd-zóna csak a fekete feliratháttéren lévő szöveget olvassa (autók matricái, táblák kimaradnak).
+    var readsDarkOnly: Bool { darkBackgroundOnly ?? (kind == .dialogue) }
 
     // MARK: Feliratzóna: ahol a fordítás megjelenik, és hogyan néz ki
 

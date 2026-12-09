@@ -23,6 +23,8 @@ object SubtitleReader {
     fun looksLikeLabel(text: String): Boolean {
         val t = text.trim()
         if (TextMatch.splitSpeaker(t).first.isNotEmpty()) return false
+        // Csupa nagybetűs rövid kiírás (matrica, felirat egy autón vagy táblán): a párbeszéd kis- és nagybetűs.
+        if (t.none { it.isLowerCase() } && t.split(' ').filter { it.isNotEmpty() }.size <= 5) return true
         if (t.isNotEmpty() && t.last() in ".!?…\"'”-") return false
         return t.split(' ').filter { it.isNotEmpty() }.size <= 2
     }

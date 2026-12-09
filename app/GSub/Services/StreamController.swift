@@ -296,7 +296,7 @@ final class StreamController: ObservableObject {
                 guard let self, let stream = self.stream,
                       let frame = stream.copyLatestFrame() else { continue }
                 let active = self.channels.filter { $0.area.enabled }
-                let regions = active.map { ($0.area.region, $0.kind == .dialogue || $0.kind == .objective, $0.area.darkBackgroundOnly ?? false, $0.kind == .dialogue) }
+                let regions = active.map { ($0.area.region, $0.kind == .dialogue || $0.kind == .objective, $0.area.readsDarkOnly, $0.kind == .dialogue) }
                 let snapshot = Date() >= self.nextSnapshot
                 if snapshot { self.nextSnapshot = Date().addingTimeInterval(6) }
                 let result = await Task.detached(priority: .userInitiated) {

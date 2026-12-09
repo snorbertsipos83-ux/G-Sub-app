@@ -163,7 +163,7 @@ struct AreaEditorView: View {
                             }
                             Toggle("Bekapcsolva", isOn: $areas[i].enabled)
                             Toggle("Csak fekete hátterű szöveg", isOn: Binding(
-                                get: { areas[i].darkBackgroundOnly ?? false }, set: { areas[i].darkBackgroundOnly = $0 }))
+                                get: { areas[i].readsDarkOnly }, set: { areas[i].darkBackgroundOnly = $0 }))
                             regionSliders(Binding(get: { areas[i].region }, set: { areas[i].region = $0 }))
                         }
 

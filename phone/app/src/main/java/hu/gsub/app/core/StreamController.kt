@@ -200,7 +200,7 @@ class StreamController(private val library: GameLibrary, private val tv: TvLink)
                 val snapshot = now >= nextSnapshot
                 if (snapshot) nextSnapshot = now + 6000
                 val readings = withContext(Dispatchers.Default) {
-                    val r = regions.map { SubtitleReader.read(frame, it.region, it.kind.isMain, it.darkBackgroundOnly, it.kind == AreaKind.DIALOGUE) }
+                    val r = regions.map { SubtitleReader.read(frame, it.region, it.kind.isMain, it.readsDarkOnly, it.kind == AreaKind.DIALOGUE) }
                     if (snapshot) FrameSnapshot.save(frame)
                     r
                 }
