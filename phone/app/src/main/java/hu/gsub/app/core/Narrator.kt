@@ -22,7 +22,7 @@ import java.net.URL
 import java.security.MessageDigest
 
 @Serializable
-data class VoiceInfo(val id: String, val name: String, val gender: String? = null)
+data class VoiceInfo(val id: String, val name: String, val gender: String? = null, val traits: String? = null)
 
 /**
  * Magyar hangos felolvasás (szinkron) az ElevenLabs szolgáltatással.
@@ -159,8 +159,11 @@ class Narrator(private val context: Context, private val apiKey: String, private
                 (json["voices"] as? JsonArray)?.mapNotNull { v ->
                     val o = v as? JsonObject ?: return@mapNotNull null
                     val id = o["voice_id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-                    val gender = (o["labels"] as? JsonObject)?.get("gender")?.jsonPrimitive?.contentOrNull?.lowercase()
-                    VoiceInfo(id, o["name"]?.jsonPrimitive?.contentOrNull ?: id, gender)
+                    val labels = o["labels"] as? JsonObject
+                    val gender = labels?.get("gender")?.jsonPrimitive?.contentOrNull?.lowercase()
+                    val traits = ((labels?.values?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull } ?: emptyList()) +
+                        (o["description"]?.jsonPrimitive?.contentOrNull ?: "")).joinToString(" ").lowercase()
+                    VoiceInfo(id, o["name"]?.jsonPrimitive?.contentOrNull ?: id, gender, traits)
                 } ?: emptyList()
             } finally { conn.disconnect() }
         }

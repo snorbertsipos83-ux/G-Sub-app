@@ -8,6 +8,8 @@ struct VoiceInfo: Codable, Hashable, Identifiable {
     var name: String
     /// Az ElevenLabs szerinti nem ("male"/"female"), ha meg van adva.
     var gender: String? = nil
+    /// Az ElevenLabs-címkék és a leírás (stílus szerinti választáshoz).
+    var traits: String? = nil
 }
 
 /// Magyar hangos felolvasás (szinkron) az ElevenLabs szolgáltatással.
@@ -160,8 +162,11 @@ final class Narrator: NSObject, AVAudioPlayerDelegate {
         let list = (json?["voices"] as? [[String: Any]]) ?? []
         return list.compactMap { v in
             guard let id = v["voice_id"] as? String, let name = v["name"] as? String else { return nil }
-            let gender = ((v["labels"] as? [String: Any])?["gender"] as? String)?.lowercased()
-            return VoiceInfo(id: id, name: name, gender: gender)
+            let labels = (v["labels"] as? [String: Any]) ?? [:]
+            let gender = (labels["gender"] as? String)?.lowercased()
+            let traits = (labels.values.compactMap { $0 as? String } + [(v["description"] as? String) ?? ""])
+                .joined(separator: " ").lowercased()
+            return VoiceInfo(id: id, name: name, gender: gender, traits: traits)
         }
     }
 

@@ -63,7 +63,7 @@ struct AISettingsView: View {
                 }
                 .disabled(elevenLabsKey.isEmpty || voiceLoading)
                 if !store.voiceList.isEmpty {
-                    Picker("Hang", selection: $store.voiceId) {
+                    Picker("Ismeretlen szereplő (Stranger)", selection: $store.voiceId) {
                         ForEach(store.voiceList) { Text($0.name).tag($0.id) }
                     }
                     Toggle("Szereplőnként más-más hang", isOn: $store.voicePerSpeaker)
@@ -134,7 +134,12 @@ struct AISettingsView: View {
                 let list = try await Narrator.voices(apiKey: key)
                 await MainActor.run {
                     store.voiceList = list
-                    if !list.contains(where: { $0.id == store.voiceId }) { store.voiceId = list.first?.id ?? "" }
+                    // Az ismeretlen szereplők (Stranger) hangja semleges legyen, ne egy konkrét szereplőé (pl. Jason).
+                    let charNames = store.knownSpeakers + ["jason", "lucia"]
+                    let current = list.first { $0.id == store.voiceId }
+                    if current == nil || charNames.contains(where: { VoiceCast.namedVoice(for: $0, in: [current!]) != nil }) {
+                        store.voiceId = VoiceCast.neutral(in: list, otherNames: charNames)?.id ?? list.first?.id ?? ""
+                    }
                     // A többi férfi/női szereplőnek alapból egy olyan hang, ami nem egy konkrét szereplőé.
                     let named = Set(store.knownSpeakers.compactMap { VoiceCast.namedVoice(for: $0, in: list)?.id })
                     if !list.contains(where: { $0.id == store.maleVoiceId }) {
@@ -189,6 +194,8 @@ struct SpeakerVoicesView: View {
         library.games.first { $0.id == store.selectedGameId }?.name ?? "nincs kiválasztott játék"
     }
     @State private var newNames = ""
+    @State private var newGender = ""
+    @State private var newStyle = ""
     @State private var search = ""
 
     private var shownSpeakers: [String] {
@@ -203,12 +210,20 @@ struct SpeakerVoicesView: View {
                 TextField("Nevek, pl. Jason, Lucia, Cal", text: $newNames, axis: .vertical)
                     .lineLimit(1...6)
                     .autocorrectionDisabled()
+                Picker("Nem", selection: $newGender) {
+                    Text("Magától").tag("")
+                    Text("Férfi").tag("m")
+                    Text("Nő").tag("f")
+                }
+                .pickerStyle(.segmented)
+                TextField("Hangja, pl. mély, rekedt, idős", text: $newStyle)
+                    .autocorrectionDisabled()
                 Button("Hozzáadás") { addNames() }
                     .disabled(newNames.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             } header: {
                 Text("Szereplők hozzáadása – \(gameName)")
             } footer: {
-                Text("Minden játéknak saját szereplőlistája van; ez most a(z) \(gameName) listája. Írhatsz egy nevet, vagy egyszerre többet is: vesszővel vagy soronként elválasztva (egy egész listát is bemásolhatsz). Utána lent mindegyiknek kiválaszthatod a hangját.")
+                Text("Minden játéknak saját szereplőlistája van; ez most a(z) \(gameName) listája. Írhatsz egy nevet, vagy egyszerre többet is: vesszővel vagy soronként elválasztva (egy egész listát is bemásolhatsz). Ha megadod a nemét és a hangja stílusát (pl. mély, rekedt, idős, fiatal, nyugodt, kemény, lágy, brit), a program magától választ hozzá illő hangot a fiókodban lévők közül; lent bármikor átállíthatod.")
             }
             Section {
                 if store.knownSpeakers.isEmpty {
@@ -264,8 +279,22 @@ struct SpeakerVoicesView: View {
     private func addNames() {
         let names = newNames.components(separatedBy: CharacterSet(charactersIn: ",;\n"))
             .map { VoiceCast.key($0) }.filter { !$0.isEmpty }
-        for name in names where !store.knownSpeakers.contains(name) { store.knownSpeakers.append(name) }
+        for name in names {
+            if !store.knownSpeakers.contains(name) { store.knownSpeakers.append(name) }
+            if !newGender.isEmpty { store.speakerGenders[name] = newGender }
+            // Saját, névre szóló hangja van (pl. Jason): azt nem írjuk felül.
+            guard VoiceCast.namedVoice(for: name, in: store.voiceList) == nil else { continue }
+            let style = newStyle.trimmingCharacters(in: .whitespaces)
+            guard !newGender.isEmpty || !style.isEmpty else { continue }
+            let gender = SpeakerGender(rawValue: newGender) ?? VoiceCast.guess(name)
+            let used = Set(store.speakerVoices.values).union([store.voiceId, store.maleVoiceId, store.femaleVoiceId])
+            if let voice = VoiceCast.pick(gender: gender, style: style, voices: store.voiceList, avoid: used,
+                                          otherNames: store.knownSpeakers.filter { $0 != name } + ["jason", "lucia"]) {
+                store.speakerVoices[name] = voice.id
+            }
+        }
         newNames = ""
+        newStyle = ""
     }
 
     private func voiceName(for name: String) -> String {

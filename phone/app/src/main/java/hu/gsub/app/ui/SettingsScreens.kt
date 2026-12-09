@@ -81,6 +81,8 @@ fun AISettingsScreen(back: () -> Unit) {
     var voiceMenu by remember { mutableStateOf(false) }
     var maleMenu by remember { mutableStateOf(false) }
     var newNames by remember { mutableStateOf("") }
+    var newGender by remember { mutableStateOf("") }
+    var newStyle by remember { mutableStateOf("") }
     var speakerSearch by remember { mutableStateOf("") }
     var femaleMenu by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -112,7 +114,12 @@ fun AISettingsScreen(back: () -> Unit) {
                         fun pick(current: String, gender: String, reserved: String) =
                             if (list.any { it.id == current }) current
                             else list.firstOrNull { it.gender == gender && it.id !in named && hu.gsub.app.core.VoiceCast.namedVoice(reserved, listOf(it)) == null }?.id ?: ""
-                        store.updateVoice(list = list, id = if (list.any { it.id == store.voiceId }) store.voiceId else list.firstOrNull()?.id ?: "",
+                        // Az ismeretlen szereplők (Stranger) hangja semleges legyen, ne egy konkrét szereplőé (pl. Jason).
+                        val charNames = store.knownSpeakers + listOf("jason", "lucia")
+                        val current = list.firstOrNull { it.id == store.voiceId }
+                        val strangerId = if (current == null || charNames.any { n -> hu.gsub.app.core.VoiceCast.namedVoice(n, listOf(current)) != null })
+                            hu.gsub.app.core.VoiceCast.neutral(list, charNames)?.id ?: list.firstOrNull()?.id ?: "" else current.id
+                        store.updateVoice(list = list, id = strangerId,
                             male = pick(store.maleVoiceId, "male", "jason"), female = pick(store.femaleVoiceId, "female", "lucia"))
                         if (list.isEmpty()) "Nem találtam hangot a fiókodban." else "${list.size} hang betöltve."
                     } catch (e: Exception) { e.message }
@@ -121,7 +128,7 @@ fun AISettingsScreen(back: () -> Unit) {
             }
             if (store.voiceList.isNotEmpty()) {
                 Box {
-                    NavRow("Hang", store.voiceList.firstOrNull { it.id == store.voiceId }?.name ?: "Válassz") { voiceMenu = true }
+                    NavRow("Ismeretlen szereplő (Stranger)", store.voiceList.firstOrNull { it.id == store.voiceId }?.name ?: "Válassz") { voiceMenu = true }
                     DropdownMenu(voiceMenu, { voiceMenu = false }) {
                         store.voiceList.forEach { v -> DropdownMenuItem(text = { Text(v.name) }, onClick = { store.updateVoice(id = v.id); voiceMenu = false }) }
                     }
@@ -155,11 +162,24 @@ fun AISettingsScreen(back: () -> Unit) {
             voiceMessage?.let { TextRow(it, GColors.secondary, 13) }
         }
         if (store.voicePerSpeaker && store.voiceList.isNotEmpty()) section("Szereplők hozzáadása – ${App.library.game(store.selectedGameId)?.name ?: "nincs kiválasztott játék"}",
-            "Minden játéknak saját szereplőlistája van; ez a most kiválasztott játék listája. Írhatsz egy nevet, vagy egyszerre többet is: vesszővel vagy soronként elválasztva (egy egész listát is bemásolhatsz). Utána lent mindegyiknek kiválaszthatod a hangját.") {
+            "Minden játéknak saját szereplőlistája van; ez a most kiválasztott játék listája. Írhatsz egy nevet, vagy egyszerre többet is: vesszővel vagy soronként elválasztva (egy egész listát is bemásolhatsz). Ha megadod a nemét és a hangja stílusát (pl. mély, rekedt, idős, fiatal, nyugodt, kemény, lágy, brit), a program magától választ hozzá illő hangot a fiókodban lévők közül; lent bármikor átállíthatod.") {
             GField(newNames, { newNames = it }, "Nevek, pl. Jason, Lucia, Cal", singleLine = false, minLines = 2)
+            SegmentedRow(listOf("", "m", "f"), newGender, { when (it) { "m" -> "Férfi"; "f" -> "Nő"; else -> "Magától" } }) { newGender = it }
+            GField(newStyle, { newStyle = it }, "Hangja, pl. mély, rekedt, idős")
             ActionRow("Hozzáadás", enabled = newNames.isNotBlank()) {
-                newNames.split(',', ';', '\n').map { hu.gsub.app.core.VoiceCast.key(it) }.filter { it.isNotEmpty() }.forEach { store.addSpeaker(it) }
-                newNames = ""
+                val cast = hu.gsub.app.core.VoiceCast
+                newNames.split(',', ';', '\n').map { cast.key(it) }.filter { it.isNotEmpty() }.forEach { name ->
+                    store.addSpeaker(name)
+                    if (newGender.isNotEmpty()) store.setSpeakerGender(name, newGender)
+                    val style = newStyle.trim()
+                    // Saját, névre szóló hangja van (pl. Jason): azt nem írjuk felül.
+                    if (cast.namedVoice(name, store.voiceList) == null && (newGender.isNotEmpty() || style.isNotEmpty())) {
+                        val used = store.speakerVoices.values.toSet() + setOf(store.voiceId, store.maleVoiceId, store.femaleVoiceId)
+                        cast.pick(newGender.ifEmpty { cast.guess(name) }, style, store.voiceList, used,
+                            store.knownSpeakers.filter { it != name } + listOf("jason", "lucia"))?.let { store.setSpeakerVoice(name, it.id) }
+                    }
+                }
+                newNames = ""; newStyle = ""
             }
         }
         if (store.voicePerSpeaker && store.knownSpeakers.isNotEmpty()) section("Szereplők",
