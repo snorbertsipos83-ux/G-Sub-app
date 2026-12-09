@@ -303,14 +303,14 @@ final class StreamController: ObservableObject {
                 guard let self, let stream = self.stream,
                       let frame = stream.copyLatestFrame() else { continue }
                 let active = self.channels.filter { $0.area.enabled }
-                let regions = active.map { ($0.area.region, $0.kind == .dialogue || $0.kind == .objective) }
+                let regions = active.map { ($0.area.region, $0.kind == .dialogue || $0.kind == .objective, $0.area.darkBackgroundOnly ?? false, $0.kind == .dialogue) }
                 let track = !self.followPaused && active.contains { $0.area.follow } && Date() >= self.nextTrack
                 if track { self.nextTrack = Date().addingTimeInterval(4) }
                 let snapshot = Date() >= self.nextSnapshot
                 if snapshot { self.nextSnapshot = Date().addingTimeInterval(6) }
                 let result = await Task.detached(priority: .userInitiated) {
                     () -> ([SubtitleReader.Reading], [CGRect]?) in
-                    let readings = regions.map { SubtitleReader.read(frame, region: $0.0, cluster: $0.1) }
+                    let readings = regions.map { SubtitleReader.read(frame, region: $0.0, cluster: $0.1, darkOnly: $0.2, dialogue: $0.3) }
                     let boxes = track ? SubtitleReader.textBoxes(frame, in: RegionDetector.searchArea) : nil
                     if snapshot { FrameSnapshot.save(frame) }
                     return (readings, boxes)

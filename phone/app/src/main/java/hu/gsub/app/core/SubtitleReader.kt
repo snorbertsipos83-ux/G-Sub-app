@@ -19,6 +19,36 @@ object SubtitleReader {
     private val word2 = Regex("[A-Za-z]{2,}")
     private val speakerRegex = Regex("^[A-Z][A-Za-z0-9 .'\\-]{0,28}:")
 
+    /** Egy-két szavas felirat beszélő és mondatvégi írásjel nélkül (pl. "Knife", "Pickup", "Pump Shotgun"). */
+    fun looksLikeLabel(text: String): Boolean {
+        val t = text.trim()
+        if (TextMatch.splitSpeaker(t).first.isNotEmpty()) return false
+        if (t.isNotEmpty() && t.last() in ".!?…\"'”-") return false
+        return t.split(' ').filter { it.isNotEmpty() }.size <= 2
+    }
+
+    /** Rendszám, szám, rövid csupa nagybetűs kód: nem felirat. */
+    fun looksLikeJunk(text: String): Boolean {
+        val t = text.trim()
+        if (t.isEmpty() || t.none { it.isLetter() }) return true
+        return t.any { it.isDigit() } && t.none { it.isLowerCase() } && t.length <= 10 && t.split(' ').size <= 2
+    }
+
+    /** A szöveg mögötti háttér sötét-e (a játék fekete feliratháttere): a képpontok mediánja alapján. */
+    fun isOnDarkBackground(frame: Bitmap, r: NRect): Boolean {
+        val px0 = maxOf(0.0, r.x - r.h * 0.3); val py0 = maxOf(0.0, r.y - r.h * 0.25)
+        val px1 = minOf(1.0, r.maxX + r.h * 0.3); val py1 = minOf(1.0, r.maxY + r.h * 0.25)
+        val x = (px0 * frame.width).roundToInt().coerceIn(0, frame.width - 1)
+        val y = (py0 * frame.height).roundToInt().coerceIn(0, frame.height - 1)
+        val w = ((px1 - px0) * frame.width).roundToInt().coerceIn(1, frame.width - x)
+        val h = ((py1 - py0) * frame.height).roundToInt().coerceIn(1, frame.height - y)
+        if (w < 4 || h < 4) return false
+        val small = Bitmap.createScaledBitmap(Bitmap.createBitmap(frame, x, y, w, h), 48, 12, true)
+        val px = IntArray(48 * 12); small.getPixels(px, 0, 48, 0, 0, 48, 12)
+        val lum = px.map { (((it shr 16) and 255) * 3 + ((it shr 8) and 255) * 6 + (it and 255)) / 10 }.sorted()
+        return lum[lum.size / 2] < 85
+    }
+
     /** A szöveg színe egy kis területen: a legvilágosabb képpontok átlaga. Fehér/szürke szövegnél null. */
     fun dominantColor(frame: Bitmap, r: NRect): String? {
         val x = (r.x * frame.width).roundToInt().coerceIn(0, frame.width - 1)
@@ -79,8 +109,12 @@ object SubtitleReader {
     }
 
     /** cluster: feliratnál csak az alsó, egybefüggő sorcsoportot vesszük (a máshol lévő kiírás ne keveredjen bele). */
-    fun read(frame: Bitmap, region: ScreenRegion, cluster: Boolean): Reading {
-        var list = lines(frame, region, 0.015)
+    fun read(frame: Bitmap, region: ScreenRegion, cluster: Boolean, darkOnly: Boolean = false, dialogue: Boolean = false): Reading {
+        var list = lines(frame, region, 0.015).filter { !looksLikeJunk(it.text) }
+        // Csak a sötét (fekete) feliratháttéren lévő szöveg: a játék képén lévő kiírások (táblák, rendszámok) kimaradnak.
+        if (darkOnly) list = list.filter { isOnDarkBackground(frame, it.rect) }
+        // Párbeszédnél a rövid, mondatvég nélküli kiírások (fegyvernév, "Pickup", tárgyak) nem feliratok.
+        if (dialogue) list = list.filter { !looksLikeLabel(it.text) }
         if (list.isEmpty()) return Reading.EMPTY
         if (cluster && list.size > 1) {
             val sorted = list.sortedByDescending { it.rect.maxY }

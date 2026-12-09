@@ -92,6 +92,8 @@ data class ReadArea(
     val place: DisplayPlace? = null,
     /** Fix helyen megjelenő feliratnál az egész olvasási terület takarása. */
     val coverWholeArea: Boolean = false,
+    /** Csak a sötét (fekete) feliratháttéren lévő szöveget olvassa. */
+    val darkBackgroundOnly: Boolean = false,
 ) {
     /** Az angol szöveg takarása: soronként (kicsit nagyobb téglalappal), vagy az egész terület. */
     fun coverRects(rows: List<NRect>): List<NRect> {

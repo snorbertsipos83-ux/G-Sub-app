@@ -71,7 +71,7 @@ enum SubtitleReader {
 
     /// - Parameter cluster: feliratnál csak az alsó, egybefüggő sorcsoportot vesszük (a többi kiírás – rádió-,
     ///   HUD-szöveg máshol – ne keveredjen bele, és ne húzza el a doboz helyét).
-    static func read(_ frame: CVPixelBuffer, region: ScreenRegion, cluster: Bool = false) -> Reading {
+    static func read(_ frame: CVPixelBuffer, region: ScreenRegion, cluster: Bool = false, darkOnly: Bool = false, dialogue: Bool = false) -> Reading {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.recognitionLanguages = ["en-US"]
@@ -106,6 +106,13 @@ enum SubtitleReader {
             }
             return (text, toImage(observation.boundingBox), speaker)
         }
+        // Rendszámok, számok és hasonló nem-mondat kiírások kiszűrése.
+        lines = lines.filter { !SubtitleReader.looksLikeJunk($0.text) }
+        // Csak a sötét (fekete) feliratháttéren lévő szöveg: a játék képén lévő feliratok (táblák, rendszámok) kimaradnak.
+        if darkOnly { lines = lines.filter { SubtitleReader.isOnDarkBackground(frame, $0.rect) } }
+        // Párbeszédnél a rövid, mondatvég nélküli kiírások (fegyvernév, "Pickup", tárgyak) nem feliratok.
+        if dialogue { lines = lines.filter { !SubtitleReader.looksLikeLabel($0.text) } }
+        guard !lines.isEmpty else { return .empty }
         if cluster, lines.count > 1 {
             // Alulról felfelé: az alsó sorhoz csak a hozzá közeli, vele egy oszlopban lévő sorok tartoznak.
             let sorted = lines.sorted { $0.rect.maxY > $1.rect.maxY }
@@ -140,6 +147,49 @@ enum SubtitleReader {
     }
 
     private static let colorContext = CIContext(options: [.workingColorSpace: NSNull()])
+
+    /// Egy-két szavas felirat beszélő és mondatvégi írásjel nélkül (pl. "Knife", "Pickup", "Pump Shotgun").
+    static func looksLikeLabel(_ text: String) -> Bool {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        if !TextMatch.splitSpeaker(t).speaker.isEmpty { return false }
+        if let last = t.last, ".!?…\"'”-".contains(last) { return false }
+        return t.split(separator: " ").count <= 2
+    }
+
+    /// Rendszám, szám, rövid csupa nagybetűs kód: nem felirat.
+    static func looksLikeJunk(_ text: String) -> Bool {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        if t.isEmpty { return true }
+        let letters = t.filter(\.isLetter)
+        if letters.isEmpty { return true }
+        let hasDigit = t.contains(where: \.isNumber)
+        let hasLower = t.contains(where: \.isLowercase)
+        let words = t.split(separator: " ").count
+        return hasDigit && !hasLower && t.count <= 10 && words <= 2
+    }
+
+    /// A szöveg mögötti háttér sötét-e (a játék fekete feliratháttere): a képpontok mediánja alapján.
+    static func isOnDarkBackground(_ frame: CVPixelBuffer, _ rect: CGRect) -> Bool {
+        let w = CGFloat(CVPixelBufferGetWidth(frame)), h = CGFloat(CVPixelBufferGetHeight(frame))
+        let padded = rect.insetBy(dx: -rect.height * 0.3, dy: -rect.height * 0.25).intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+        let crop = CGRect(x: padded.minX * w, y: (1 - padded.maxY) * h, width: padded.width * w, height: padded.height * h).integral
+        guard crop.width >= 4, crop.height >= 4 else { return false }
+        let outW = 48, outH = 12
+        let image = CIImage(cvPixelBuffer: frame).cropped(to: crop)
+            .transformed(by: CGAffineTransform(translationX: -crop.minX, y: -crop.minY))
+            .transformed(by: CGAffineTransform(scaleX: CGFloat(outW) / crop.width, y: CGFloat(outH) / crop.height))
+        var pixels = [UInt8](repeating: 0, count: outW * outH * 4)
+        colorContext.render(image, toBitmap: &pixels, rowBytes: outW * 4, bounds: CGRect(x: 0, y: 0, width: outW, height: outH),
+                            format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+        var lum: [Int] = []
+        lum.reserveCapacity(outW * outH)
+        for i in 0..<(outW * outH) {
+            lum.append((Int(pixels[i * 4]) * 3 + Int(pixels[i * 4 + 1]) * 6 + Int(pixels[i * 4 + 2])) / 10)
+        }
+        lum.sort()
+        // A betűk a képpontok kisebb része; a medián a háttért mutatja.
+        return lum[lum.count / 2] < 85
+    }
 
     /// A szöveg színe egy kis területen: a legvilágosabb képpontok átlaga. Fehér/szürke szövegnél nil.
     static func dominantColor(_ frame: CVPixelBuffer, in rect: CGRect) -> String? {
@@ -291,6 +341,8 @@ struct ReadArea: Codable, Identifiable, Equatable {
     var place: DisplayPlace?
     /// Fix helyen megjelenő feliratnál az egész olvasási terület takarása.
     var coverWholeArea: Bool?
+    /// Csak a sötét (fekete) feliratháttéren lévő szöveget olvassa.
+    var darkBackgroundOnly: Bool?
 
     func coverRects(for rows: [CGRect]) -> [CGRect] {
         let bounds = CGRect(x: 0, y: 0, width: 1, height: 1)

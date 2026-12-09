@@ -144,6 +144,7 @@ struct AreaEditorView: View {
         copy.color = source.color
         copy.fontScale = source.fontScale
         copy.coverWholeArea = source.coverWholeArea
+        copy.darkBackgroundOnly = source.darkBackgroundOnly
         var r = source.region
         let below = r.y + r.height * 2 + 0.01 <= 1
         r.y = below ? r.y + r.height + 0.01 : max(0, r.y - r.height - 0.01)
@@ -178,6 +179,10 @@ struct AreaEditorView: View {
                             ForEach(ReadArea.Kind.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
                         }
                         Toggle("Bekapcsolva", isOn: $areas[i].enabled)
+                        Toggle("Csak fekete hátterű szöveg (feliratháttér)", isOn: Binding(
+                            get: { areas[i].darkBackgroundOnly ?? false },
+                            set: { areas[i].darkBackgroundOnly = $0 }
+                        ))
                         Toggle("Teljes olvasási terület takarása", isOn: Binding(
                             get: { areas[i].coverWholeArea ?? false },
                             set: { areas[i].coverWholeArea = $0 }

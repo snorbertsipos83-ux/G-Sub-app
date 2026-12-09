@@ -199,14 +199,14 @@ class StreamController(private val library: GameLibrary, private val tv: TvLink)
                 if (phase != Phase.STREAMING) continue
                 val frame = grabFrame?.invoke() ?: continue
                 val active = channels.filter { it.area.enabled }
-                val regions = active.map { it.area.region to it.kind.isMain }
+                val regions = active.map { it.area }
                 val now = System.currentTimeMillis()
                 val track = !followPaused && active.any { it.area.follow } && now >= nextTrack
                 if (track) nextTrack = now + 4000
                 val snapshot = now >= nextSnapshot
                 if (snapshot) nextSnapshot = now + 6000
                 val (readings, boxes) = withContext(Dispatchers.Default) {
-                    val r = regions.map { SubtitleReader.read(frame, it.first, it.second) }
+                    val r = regions.map { SubtitleReader.read(frame, it.region, it.kind.isMain, it.darkBackgroundOnly, it.kind == AreaKind.DIALOGUE) }
                     val b = if (track) SubtitleReader.textBoxes(frame, RegionDetector.searchArea) else null
                     if (snapshot) FrameSnapshot.save(frame)
                     r to b
