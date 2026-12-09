@@ -101,7 +101,7 @@ class Narrator(private val context: Context, private val apiKey: String, private
             if (file.exists() && file.length() > 0) return file
             val conn = (URL("https://api.elevenlabs.io/v1/text-to-speech/$voice?output_format=mp3_44100_128").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"; doOutput = true; connectTimeout = 20_000; readTimeout = 30_000
-                setRequestProperty("xi-api-key", apiKey)
+                setRequestProperty("xi-api-key", apiKey.trim())
                 setRequestProperty("Content-Type", "application/json")
                 setRequestProperty("Accept", "audio/mpeg")
             }
@@ -117,9 +117,13 @@ class Narrator(private val context: Context, private val apiKey: String, private
             } finally { conn.disconnect() }
         }
 
-        suspend fun voices(apiKey: String): List<VoiceInfo> = withContext(Dispatchers.IO) {
-            val conn = (URL("https://api.elevenlabs.io/v1/voices").openConnection() as HttpURLConnection).apply {
-                setRequestProperty("xi-api-key", apiKey); connectTimeout = 20_000; readTimeout = 20_000
+        suspend fun voices(apiKey: String): List<VoiceInfo> = try { loadVoices(apiKey) }
+            catch (e: java.net.SocketTimeoutException) { loadVoices(apiKey) }
+
+        /** A v2-es lista gyorsabb (lapozott); a régi, teljes lista sokszor időtúllépéssel járt. */
+        private suspend fun loadVoices(apiKey: String): List<VoiceInfo> = withContext(Dispatchers.IO) {
+            val conn = (URL("https://api.elevenlabs.io/v2/voices?page_size=100").openConnection() as HttpURLConnection).apply {
+                setRequestProperty("xi-api-key", apiKey.trim()); connectTimeout = 30_000; readTimeout = 45_000
             }
             try {
                 val code = conn.responseCode

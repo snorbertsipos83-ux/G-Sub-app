@@ -100,7 +100,7 @@ final class Narrator: NSObject, AVAudioPlayerDelegate {
         var request = URLRequest(url: URL(string: "https://api.elevenlabs.io/v1/text-to-speech/\(voice)?output_format=mp3_44100_128")!)
         request.httpMethod = "POST"
         request.timeoutInterval = 30
-        request.setValue(apiKey, forHTTPHeaderField: "xi-api-key")
+        request.setValue(apiKey.trimmingCharacters(in: .whitespacesAndNewlines), forHTTPHeaderField: "xi-api-key")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("audio/mpeg", forHTTPHeaderField: "Accept")
         request.httpBody = try JSONSerialization.data(withJSONObject: [
@@ -114,10 +114,17 @@ final class Narrator: NSObject, AVAudioPlayerDelegate {
     }
 
     static func voices(apiKey: String) async throws -> [VoiceInfo] {
-        var request = URLRequest(url: URL(string: "https://api.elevenlabs.io/v1/voices")!)
-        request.setValue(apiKey, forHTTPHeaderField: "xi-api-key")
-        request.timeoutInterval = 20
-        let (data, response) = try await URLSession.shared.data(for: request)
+        // A v2-es lista gyorsabb (lapozott); a régi, teljes lista sokszor időtúllépéssel járt.
+        var request = URLRequest(url: URL(string: "https://api.elevenlabs.io/v2/voices?page_size=100")!)
+        request.setValue(apiKey.trimmingCharacters(in: .whitespacesAndNewlines), forHTTPHeaderField: "xi-api-key")
+        request.timeoutInterval = 45
+        let data: Data, response: URLResponse
+        do {
+            (data, response) = try await URLSession.shared.data(for: request)
+        } catch let error as URLError where error.code == .timedOut || error.code == .networkConnectionLost {
+            // Egyszer újrapróbáljuk.
+            (data, response) = try await URLSession.shared.data(for: request)
+        }
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard code == 200 else { throw NarratorError.http(code, String(data: data, encoding: .utf8) ?? "") }
         let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
