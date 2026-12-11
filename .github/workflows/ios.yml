@@ -35,22 +35,32 @@ jobs:
           if [ -n "$X" ]; then sudo xcode-select -s "$X"; fi
           xcodebuild -version
 
-      - name: Eszközök telepítése
-        timeout-minutes: 20
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: "1"
-          HOMEBREW_NO_INSTALL_CLEANUP: "1"
-        run: |
-          brew install cmake ninja protobuf@29 xcodegen || true
-          echo "$(brew --prefix)/opt/protobuf@29/bin" >> "$GITHUB_PATH"
-          pip3 install --user --break-system-packages 'protobuf>=5,<6' setuptools
-
       - name: Motor gyorsítótár
         id: engine-cache
         uses: actions/cache@v4
         with:
           path: engine/out
           key: engine-${{ runner.os }}-${{ hashFiles('engine/build-engine.sh') }}
+
+      - name: XcodeGen (letöltve, brew nélkül)
+        timeout-minutes: 10
+        run: |
+          if ! command -v xcodegen >/dev/null; then
+            curl -fsSL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.42.0/xcodegen.zip
+            unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen
+            echo "/tmp/xcodegen/xcodegen/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Eszközök a motorhoz (csak ha nincs gyorsítótárban)
+        if: steps.engine-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 20
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          brew install cmake ninja protobuf@29 || true
+          echo "$(brew --prefix)/opt/protobuf@29/bin" >> "$GITHUB_PATH"
+          pip3 install --user --break-system-packages 'protobuf>=5,<6' setuptools
 
       - name: Chiaki motor fordítása iPhone-ra
         if: steps.engine-cache.outputs.cache-hit != 'true'
