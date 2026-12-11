@@ -191,7 +191,7 @@ class StreamController(private val library: GameLibrary, private val tv: TvLink)
         readerJob?.cancel()
         readerJob = scope.launch {
             while (isActive) {
-                delay(300)
+                delay(140)
                 if (phase != Phase.STREAMING) continue
                 val frame = grabFrame?.invoke() ?: continue
                 val active = channels.filter { it.area.enabled }
@@ -213,7 +213,7 @@ class StreamController(private val library: GameLibrary, private val tv: TvLink)
 
     fun sendToTV() {
         if (tv.status != TvLink.Status.Connected) return
-        tv.send(channels.filter { it.area.enabled && it.hungarian.isNotEmpty() }.map { tv.item(it.hungarian, it.area, it.previous, it.speakerColor) }, tvStyle)
+        tv.send(channels.filter { it.area.enabled && it.hungarian.isNotEmpty() }.map { tv.item(it.hungarian, it.area, it.previous, it.speakerColor, it.box, it.lineHeight, it.lineCount) }, tvStyle)
     }
 
     private fun process(reading: SubtitleReader.Reading, ch: SubtitleChannel) {

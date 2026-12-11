@@ -216,7 +216,7 @@ private fun Panel(selectedId: String?, select: (String?) -> Unit, onDone: () -> 
                 ToggleRow("Csak fekete hátterű szöveg", sel.readsDarkOnly) { update(sel.copy(darkBackgroundOnly = it)) }
                 regionRows(sel.region) { update(sel.copy(region = it)) }
             }
-            section("Feliratzóna", "Itt jelenik meg a fordítás. A képen a szaggatott fehér „Felirat” keretet húzással mozgatod, a sarkánál méretezed.") {
+            section("Feliratzóna", "Itt jelenik meg a fordítás. A képen a szaggatott fehér „Felirat” keretet húzással mozgatod, a sarkánál méretezed. „Az angol szöveg helyén”: a magyar mindig pontosan oda kerül, ahol az angol felirat van, akkora betűvel, és teljesen eltakarja; ha az angol mozog vagy több soros lesz, követi (ilyenkor a feliratzóna csak tartalék, a betűméret az angolhoz képest értendő). A doboz színét érdemes a játék feliratdobozához igazítani.") {
                 Text("Betűtípus", color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
                 SegmentedRow(zoneFontChoices.map { it.first }, sel.fontDesign, { id -> zoneFontChoices.first { it.first == id }.second }) { update(sel.copy(fontDesign = it)) }
                 FineRow("Betűméret", sel.zoneFontScale, 0.2..5.0, 0.01, "%") { update(sel.copy(zoneFontScale = it)) }
@@ -231,6 +231,7 @@ private fun Panel(selectedId: String?, select: (String?) -> Unit, onDone: () -> 
                 FineRow("Háttér elsötétítése", sel.dim, 0.0..1.0, 0.01, "%") { update(sel.copy(dim = it)) }
                 ToggleRow("Előző sor halványan", sel.showPrevious) { update(sel.copy(showPrevious = it)) }
                 ToggleRow("Beszélő neve a játék színével", sel.speakerColor) { update(sel.copy(speakerColor = it)) }
+                ToggleRow("Az angol szöveg helyén (követi, eltakarja)", sel.followText) { update(sel.copy(followText = it)) }
                 regionRows(sel.zone) { update(sel.copy(show = it)) }
                 ActionRow("Feliratzóna pontosan az olvasási zónára") { update(sel.copy(show = null)) }
             }

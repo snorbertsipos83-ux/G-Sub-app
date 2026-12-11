@@ -198,7 +198,8 @@ class TvLink(context: Context) {
     }
 
     /** Egy zónapár kiírandó szövege a feliratzóna minden beállításával. */
-    fun item(text: String, area: ReadArea, previous: String = "", speakerColor: String? = null): JsonObject = buildJsonObject {
+    fun item(text: String, area: ReadArea, previous: String = "", speakerColor: String? = null,
+             box: NRect? = null, lineHeight: Double? = null, lineCount: Int = 1): JsonObject = buildJsonObject {
         val z = area.zone
         put("text", text); put("kind", area.kind.raw); put("color", area.color)
         put("zx", z.x); put("zy", z.y); put("zw", z.width); put("zh", z.height)
@@ -206,6 +207,12 @@ class TvLink(context: Context) {
         put("effect", area.effect); put("boxc", area.boxColor); put("boxo", area.boxOpacity); put("dim", area.dim)
         if (area.showPrevious && previous.isNotEmpty() && previous != text) put("prev", previous)
         if (area.speakerColor && speakerColor != null) put("sc", speakerColor)
+        // Takarás: az angol felirat helye (kerekítve, hogy apró remegésre ne menjen ki új állapot).
+        if (area.followText && box != null) {
+            fun r(v: Double) = Math.round(v * 1000) / 1000.0
+            put("cx", r(box.x)); put("cy", r(box.y)); put("cw", r(box.w)); put("ch", r(box.h))
+            put("lh", r(lineHeight ?: (box.h / maxOf(1, lineCount))))
+        }
     }
 }
 

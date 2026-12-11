@@ -218,7 +218,8 @@ final class TVLink: ObservableObject {
     }
 
     /// Egy zónapár kiírandó szövege a feliratzóna minden beállításával.
-    static func item(text: String, area: ReadArea, previous: String = "", speakerColor: String? = nil) -> [String: Any] {
+    static func item(text: String, area: ReadArea, previous: String = "", speakerColor: String? = nil,
+                     box: CGRect? = nil, lineHeight: Double? = nil, lineCount: Int = 1) -> [String: Any] {
         let z = area.zone
         var item: [String: Any] = [
             "text": text, "kind": area.kind.rawValue, "color": area.color,
@@ -229,6 +230,12 @@ final class TVLink: ObservableObject {
         ]
         if area.zoneShowPrevious, !previous.isEmpty, previous != text { item["prev"] = previous }
         if area.zoneSpeakerColor, let speakerColor { item["sc"] = speakerColor }
+        // Takarás: az angol felirat helye (kerekítve, hogy apró remegésre ne menjen ki új állapot).
+        if area.zoneFollow, let box {
+            func r(_ v: CGFloat) -> Double { (Double(v) * 1000).rounded() / 1000 }
+            item["cx"] = r(box.minX); item["cy"] = r(box.minY); item["cw"] = r(box.width); item["ch"] = r(box.height)
+            item["lh"] = ((lineHeight ?? Double(box.height) / Double(max(1, lineCount))) * 1000).rounded() / 1000
+        }
         return item
     }
 

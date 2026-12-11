@@ -70,6 +70,27 @@ struct SubtitleOverlay: View {
     }
 }
 
+/// Takarás: a magyar szöveg az angol felirat helyén, akkora betűvel, mint az angol, és legalább akkora dobozzal,
+/// hogy az angolt teljesen eltakarja. Ha a magyar hosszabb, a doboz felfelé és oldalra nő (az alja helyben marad).
+struct CoverGeometry {
+    /// A letakarandó terület (az angol szöveg és egy kis szegély), képpontban.
+    let cover: CGRect
+    /// A magyar szöveg legnagyobb szélessége.
+    let maxWidth: CGFloat
+    /// Az angol szöveg sormagasságához igazított betűméret.
+    let fontBase: CGFloat
+
+    init(box: CGRect, lineHeight: Double?, lineCount: Int, video: CGRect, scale: Double) {
+        let rect = CGRect(x: video.minX + box.minX * video.width, y: video.minY + box.minY * video.height,
+                          width: box.width * video.width, height: box.height * video.height)
+        let lh = max(4, CGFloat(lineHeight ?? Double(box.height) / Double(max(1, lineCount))) * video.height)
+        let pad = lh * 0.35
+        cover = rect.insetBy(dx: -pad * 1.3, dy: -pad)
+        fontBase = max(6, lh * 0.95 * CGFloat(scale))
+        maxWidth = min(video.width * 0.94, max(cover.width, video.width * 0.6))
+    }
+}
+
 /// Egy feliratzóna: a háttér elsötétítése, benne középen a magyar szöveg a dobozával.
 private struct ZoneLayer: View {
     @ObservedObject var channel: SubtitleChannel
@@ -84,6 +105,16 @@ private struct ZoneLayer: View {
         let frame = CGRect(x: video.minX + z.minX * video.width, y: video.minY + z.minY * video.height,
                            width: z.width * video.width, height: z.height * video.height)
         let visible = area.enabled && (!channel.hungarian.isEmpty || channel.translating || channel.error != nil)
+        if visible, area.zoneFollow, let box = channel.box {
+            // Az angol felirat helyén, azt követve.
+            let g = CoverGeometry(box: box, lineHeight: channel.lineHeight, lineCount: channel.lineCount, video: video, scale: area.zoneFontScale)
+            let height = video.height * 0.5
+            ZoneText(channel: channel, zoneSize: CGSize(width: g.maxWidth, height: height), videoHeight: video.height,
+                     canRetranslate: canRetranslate, retranslate: retranslate, fontBase: g.fontBase, minBox: g.cover.size)
+                .onTapGesture { if !channel.handled.isEmpty { edit?() } }
+                .frame(width: g.maxWidth, height: height, alignment: .bottom)
+                .offset(x: g.cover.midX - g.maxWidth / 2, y: g.cover.maxY - height)
+        } else {
         ZStack {
             if visible {
                 if area.zoneDim > 0 {
@@ -96,6 +127,7 @@ private struct ZoneLayer: View {
         }
         .frame(width: max(1, frame.width), height: max(1, frame.height))
         .offset(x: frame.minX, y: frame.minY)
+        }
     }
 }
 
@@ -106,10 +138,15 @@ struct ZoneText: View {
     let videoHeight: CGFloat
     var canRetranslate = false
     var retranslate: () -> Void = {}
+    /// Takarásnál: az angolhoz igazított betűméret és a legkisebb doboz (az angol teljes letakarásához).
+    var fontBase: CGFloat? = nil
+    var minBox: CGSize? = nil
 
     var body: some View {
         let area = channel.area
-        let base = max(4, videoHeight * 0.04 * CGFloat(area.zoneFontScale))
+        let base = fontBase ?? max(4, videoHeight * 0.04 * CGFloat(area.zoneFontScale))
+        // Takarásnál a doboz nem lehet átlátszó, különben átlátszik alatta az angol.
+        let opacity = minBox != nil ? max(area.zoneBoxOpacity, 0.96) : area.zoneBoxOpacity
         let size = Self.fit(channel.hungarian, design: area.zoneFontDesign, bold: area.zoneBold, base: base,
                             width: zoneSize.width * 0.96, height: zoneSize.height)
         let pad = size * 0.3
@@ -135,7 +172,8 @@ struct ZoneText: View {
             }
         }
         .padding(.horizontal, pad).padding(.vertical, pad * 0.4)
-        .background(hexColor(area.zoneBoxColor).opacity(area.zoneBoxOpacity), in: RoundedRectangle(cornerRadius: pad * 0.6))
+        .frame(minWidth: minBox?.width, minHeight: minBox?.height)
+        .background(hexColor(area.zoneBoxColor).opacity(opacity), in: RoundedRectangle(cornerRadius: minBox != nil ? 3 : pad * 0.6))
         .frame(maxWidth: zoneSize.width)
         .animation(.easeOut(duration: 0.12), value: channel.hungarian)
     }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Autorenew
@@ -86,10 +87,42 @@ fun SubtitleOverlay(channels: List<SubtitleChannel>, canRetranslate: Boolean, mo
     }
 }
 
+/**
+ * Takarás: a magyar szöveg az angol felirat helyén, akkora betűvel, mint az angol, és legalább akkora dobozzal,
+ * hogy az angolt teljesen eltakarja. Ha a magyar hosszabb, a doboz felfelé és oldalra nő (az alja helyben marad).
+ */
+class CoverGeometry(box: hu.gsub.app.core.NRect, lineHeight: Double?, lineCount: Int, video: Rect, scale: Double) {
+    val cover: Rect
+    val maxWidth: Float
+    val fontBase: Float
+    init {
+        val l = video.left + (box.x * video.width).toFloat(); val t = video.top + (box.y * video.height).toFloat()
+        val w = (box.w * video.width).toFloat(); val h = (box.h * video.height).toFloat()
+        val lh = maxOf(4f, ((lineHeight ?: (box.h / maxOf(1, lineCount))) * video.height).toFloat())
+        val pad = lh * 0.35f
+        cover = Rect(l - pad * 1.3f, t - pad, l + w + pad * 1.3f, t + h + pad)
+        fontBase = maxOf(6f, lh * 0.95f * scale.toFloat())
+        maxWidth = minOf(video.width * 0.94f, maxOf(cover.width, video.width * 0.6f))
+    }
+}
+
 /** Egy feliratzóna a képen: a háttér elsötétítése, benne középen a szöveg. */
 @Composable
 fun ZoneLayer(ch: SubtitleChannel, video: Rect, canRetranslate: Boolean, onTap: (() -> Unit)?, retranslate: () -> Unit) {
     val density = LocalDensity.current
+    val box = ch.box
+    if (ch.area.followText && box != null) {
+        // Az angol felirat helyén, azt követve.
+        val g = CoverGeometry(box, ch.lineHeight, ch.lineCount, video, ch.area.zoneFontScale)
+        val height = video.height * 0.5f
+        with(density) {
+            Box(Modifier.offset((g.cover.center.x - g.maxWidth / 2).toDp(), (g.cover.bottom - height).toDp()).size(g.maxWidth.toDp(), height.toDp()),
+                contentAlignment = Alignment.BottomCenter) {
+                ZoneText(ch, g.maxWidth, height, video.height, canRetranslate, onTap, retranslate, fontBase = g.fontBase, minBox = g.cover.size)
+            }
+        }
+        return
+    }
     val z = ch.area.zone
     val left = video.left + (z.x * video.width).toFloat(); val top = video.top + (z.y * video.height).toFloat()
     val w = (z.width * video.width).toFloat(); val h = (z.height * video.height).toFloat()
@@ -119,17 +152,21 @@ fun fitZoneFont(measurer: TextMeasurer, text: String, area: ReadArea, basePx: Fl
 
 /** A zóna szövege a zóna beállításaival (betűtípus, méret, szín, kiemelés, doboz). */
 @Composable
-fun ZoneText(ch: SubtitleChannel, zoneW: Float, zoneH: Float, videoH: Float, canRetranslate: Boolean, onTap: (() -> Unit)?, retranslate: () -> Unit) {
+fun ZoneText(ch: SubtitleChannel, zoneW: Float, zoneH: Float, videoH: Float, canRetranslate: Boolean, onTap: (() -> Unit)?, retranslate: () -> Unit,
+             fontBase: Float? = null, minBox: androidx.compose.ui.geometry.Size? = null) {
     val density = LocalDensity.current
     val area = ch.area
     val measurer = rememberTextMeasurer()
-    val base = maxOf(4f, videoH * 0.04f * area.zoneFontScale.toFloat())
+    val base = fontBase ?: maxOf(4f, videoH * 0.04f * area.zoneFontScale.toFloat())
+    // Takarásnál a doboz nem lehet átlátszó, különben átlátszik alatta az angol.
+    val opacity = if (minBox != null) maxOf(area.boxOpacity.toFloat(), 0.96f) else area.boxOpacity.toFloat()
     val px = fitZoneFont(measurer, ch.hungarian, area, base, zoneW * 0.96f, zoneH, density)
     val pad = with(density) { (px * 0.3f).toDp() }
     Column(
         Modifier
-            .widthIn(max = with(density) { zoneW.toDp() })
-            .background(hexColor(area.boxColor).copy(alpha = area.boxOpacity.toFloat().coerceIn(0f, 1f)), RoundedCornerShape(pad * 0.6f))
+            .widthIn(min = with(density) { (minBox?.width ?: 0f).toDp() }, max = with(density) { zoneW.toDp() })
+            .heightIn(min = with(density) { (minBox?.height ?: 0f).toDp() })
+            .background(hexColor(area.boxColor).copy(alpha = opacity.coerceIn(0f, 1f)), RoundedCornerShape(if (minBox != null) 3.dp else pad * 0.6f))
             .let { if (onTap != null) it.clickable(onClick = onTap) else it }
             .padding(horizontal = pad, vertical = pad * 0.4f),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,

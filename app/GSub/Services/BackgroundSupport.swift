@@ -53,6 +53,10 @@ final class SubtitleBurner {
         let previous: String
         let area: ReadArea
         let speakerColor: String?
+        /// Az angol felirat helye és sormagassága (takarásnál ide kerül a magyar).
+        var box: CGRect? = nil
+        var lineHeight: Double? = nil
+        var lineCount = 1
     }
 
     private var lines: [Line] = []
@@ -112,6 +116,16 @@ final class SubtitleBurner {
         let image = UIGraphicsImageRenderer(size: size, format: format).image { renderer in
             for line in lines {
                 let area = line.area
+                if area.zoneFollow, let box = line.box {
+                    // Az angol felirat helyén, azt eltakarva.
+                    let g = CoverGeometry(box: box, lineHeight: line.lineHeight, lineCount: line.lineCount,
+                                          video: CGRect(origin: .zero, size: size), scale: area.zoneFontScale)
+                    let fontSize = ZoneText.fit(line.text, design: area.zoneFontDesign, bold: area.zoneBold, base: g.fontBase,
+                                                width: g.maxWidth, height: size.height * 0.5)
+                    let font = zoneUIFont(area.zoneFontDesign, size: fontSize, bold: area.zoneBold)
+                    drawCover(attributed(line.text, font: font, area: area, speakerColor: line.speakerColor), g: g, fontSize: fontSize, area: area)
+                    continue
+                }
                 let z = area.zone.rect
                 let zone = CGRect(x: z.minX * size.width, y: z.minY * size.height, width: z.width * size.width, height: z.height * size.height)
                 // A feliratzóna hátterének elsötétítése.
@@ -165,6 +179,20 @@ final class SubtitleBurner {
     }
 
     /// A szöveg a zóna közepére, a beállított színű és átlátszóságú dobozzal.
+    /// Takarás: legalább akkora, átlátszatlan doboz, mint az angol szöveg, az alja helyben, középre igazítva.
+    private static func drawCover(_ text: NSAttributedString, g: CoverGeometry, fontSize: CGFloat, area: ReadArea) {
+        let pad = fontSize * 0.3
+        let bounds = text.boundingRect(with: CGSize(width: max(1, g.maxWidth - pad * 2), height: .greatestFiniteMagnitude),
+                                       options: [.usesLineFragmentOrigin], context: nil).integral
+        let width = max(g.cover.width, bounds.width + pad * 2)
+        let height = max(g.cover.height, bounds.height + pad * 0.8)
+        let box = CGRect(x: g.cover.midX - width / 2, y: g.cover.maxY - height, width: width, height: height)
+        UIColor(hexColor(area.zoneBoxColor)).withAlphaComponent(CGFloat(max(area.zoneBoxOpacity, 0.96))).setFill()
+        UIBezierPath(roundedRect: box, cornerRadius: 3).fill()
+        text.draw(with: CGRect(x: box.midX - bounds.width / 2, y: box.midY - bounds.height / 2, width: bounds.width, height: bounds.height),
+                  options: [.usesLineFragmentOrigin], context: nil)
+    }
+
     private static func draw(_ text: NSAttributedString, in zone: CGRect, fontSize: CGFloat, area: ReadArea) {
         let pad = fontSize * 0.3
         let bounds = text.boundingRect(with: CGSize(width: max(1, zone.width - pad * 2), height: .greatestFiniteMagnitude),

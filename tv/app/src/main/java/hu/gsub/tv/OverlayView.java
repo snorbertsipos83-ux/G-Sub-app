@@ -75,7 +75,40 @@ final class OverlayView extends View {
         for (SubtitleState.Item it : state.items) drawZone(canvas, it, vx, vy, vw, vh);
     }
 
+    /** Takarás: a magyar az angol felirat helyén, akkora betűvel, legalább akkora, átlátszatlan dobozzal; az alja helyben marad. */
+    private void drawCover(Canvas canvas, SubtitleState.Item it, float vx, float vy, float vw, float vh) {
+        RectF rect = new RectF(vx + it.cx * vw, vy + it.cy * vh, vx + (it.cx + it.cw) * vw, vy + (it.cy + it.ch) * vh);
+        float lh = Math.max(4, (it.lh > 0 ? it.lh : it.ch) * vh);
+        float edge = lh * 0.35f;
+        RectF cover = new RectF(rect.left - edge * 1.3f, rect.top - edge, rect.right + edge * 1.3f, rect.bottom + edge);
+        float maxWidth = Math.min(vw * 0.94f, Math.max(cover.width(), vw * 0.6f));
+        Typeface tf = typeface(it.font, it.bold);
+        float base = Math.max(6, lh * 0.95f * it.fs);
+        float size = base;
+        StaticLayout main;
+        int textW = (int) Math.max(10, maxWidth - size * 0.6f);
+        while (true) {
+            textPaint.setTypeface(tf);
+            textPaint.setTextSize(size);
+            textW = (int) Math.max(10, maxWidth - size * 0.6f);
+            main = layout(it.text, textPaint, textW);
+            if (main.getHeight() + size * 0.4f <= vh * 0.5f || size <= base * 0.5f) break;
+            size *= 0.94f;
+        }
+        textPaint.setColor(it.color);
+        main = layout(styled(it.text, it.speakerColor), textPaint, textW);
+        float contentW = 0;
+        for (int i = 0; i < main.getLineCount(); i++) contentW = Math.max(contentW, main.getLineWidth(i));
+        float pad = size * 0.3f;
+        float boxW = Math.max(cover.width(), contentW + pad * 2), boxH = Math.max(cover.height(), main.getHeight() + pad * 0.8f);
+        RectF box = new RectF(cover.centerX() - boxW / 2, cover.bottom - boxH, cover.centerX() + boxW / 2, cover.bottom);
+        fillPaint.setColor((it.boxColor & 0x00ffffff) | (Math.round(Math.max(0.96f, Math.min(1, it.boxOpacity)) * 255) << 24));
+        canvas.drawRoundRect(box, 3, 3, fillPaint);
+        drawText(canvas, main, it.text, textPaint, it.effect, cover.centerX() - textW / 2f, box.centerY() - main.getHeight() / 2f, size);
+    }
+
     private void drawZone(Canvas canvas, SubtitleState.Item it, float vx, float vy, float vw, float vh) {
+        if (it.cw > 0 && it.ch > 0) { drawCover(canvas, it, vx, vy, vw, vh); return; }
         RectF zone = new RectF(vx + it.zx * vw, vy + it.zy * vh, vx + (it.zx + it.zw) * vw, vy + (it.zy + it.zh) * vh);
         if (it.dim > 0) {
             fillPaint.setColor(Color.argb(Math.round(Math.min(1, it.dim) * 255), 0, 0, 0));
