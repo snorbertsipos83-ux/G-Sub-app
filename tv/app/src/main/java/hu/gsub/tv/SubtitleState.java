@@ -29,8 +29,6 @@ final class SubtitleState {
         float dim = 0;
         /** A beszélő nevének színe a játékban (0 = nincs). */
         int speakerColor = 0;
-        /** Takarás: az angol felirat helye (0..1) és sormagassága; cw <= 0, ha nincs. */
-        float cx, cy, cw, ch, lh;
     }
 
     final List<Item> items = new ArrayList<>();
@@ -63,11 +61,6 @@ final class SubtitleState {
             it.boxOpacity = (float) o.optDouble("boxo", 0.75);
             it.dim = (float) o.optDouble("dim", 0);
             if (o.has("sc")) it.speakerColor = color(o.optString("sc"), 0);
-            if (o.has("cw")) {
-                it.cx = (float) o.optDouble("cx", 0); it.cy = (float) o.optDouble("cy", 0);
-                it.cw = (float) o.optDouble("cw", 0); it.ch = (float) o.optDouble("ch", 0);
-                it.lh = (float) o.optDouble("lh", 0);
-            }
             if (!it.text.isEmpty()) s.items.add(it);
         }
         return s;
