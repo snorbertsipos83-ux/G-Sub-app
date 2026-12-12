@@ -187,13 +187,12 @@ struct AreaEditorView: View {
                             fine("Háttér elsötétítése", Binding(get: { areas[i].zoneDim }, set: { areas[i].dim = $0 }), 0...1, 0.01)
                             Toggle("Előző sor halványan", isOn: Binding(get: { areas[i].zoneShowPrevious }, set: { areas[i].showPrevious = $0 }))
                             Toggle("Beszélő neve a játék színével", isOn: Binding(get: { areas[i].zoneSpeakerColor }, set: { areas[i].speakerColor = $0 }))
-                            Toggle("Az angol szöveg helyén (követi, eltakarja)", isOn: Binding(get: { areas[i].zoneFollow }, set: { areas[i].followText = $0 }))
                             regionSliders(Binding(get: { areas[i].zone }, set: { areas[i].show = $0 }))
                             Button("Feliratzóna pontosan az olvasási zónára") { areas[i].show = nil }
                         } header: {
                             Text("Feliratzóna (a magyar szöveg)")
                         } footer: {
-                            Text("„Az angol szöveg helyén”: a magyar mindig pontosan oda kerül, ahol az angol felirat van, akkora betűvel, és teljesen eltakarja; ha az angol mozog vagy több soros lesz, követi. Ilyenkor a feliratzóna helye csak tartalék. A betűméret itt az angolhoz képest értendő (100% = ugyanakkora). A doboz színét érdemes a játék feliratdobozához igazítani. A háttér elsötétítése a teljes feliratzónát sötétíti. Ha a szöveg nem fér el, a betű magától kisebb lesz.")
+                            Text("A háttér elsötétítése a teljes feliratzónát sötétíti: 100%-nál teljesen eltakarja alatta az angolt. A doboz a szöveg körüli háttér (0% = nincs doboz). Ha a szöveg nem fér el a zónában, a betű magától kisebb lesz.")
                         }
 
                         Section {

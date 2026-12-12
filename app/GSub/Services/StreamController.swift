@@ -287,13 +287,12 @@ final class StreamController: ObservableObject {
         }
     }
 
-    /// Gyakran (kb. 7-szer másodpercenként) kiolvassa az összes bekapcsolt területet a legutóbbi képkockából,
-    /// hogy a magyar szöveg gyorsan kövesse az angolt.
+    /// Félmásodpercenként kiolvassa az összes bekapcsolt területet a legutóbbi képkockából.
     private func startReading() {
         readerTask?.cancel()
         readerTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 140_000_000)
+                try? await Task.sleep(nanoseconds: 300_000_000)
                 guard let self, let stream = self.stream,
                       let frame = stream.copyLatestFrame() else { continue }
                 let active = self.channels.filter { $0.area.enabled }
@@ -313,8 +312,7 @@ final class StreamController: ObservableObject {
                 self.sendToTV()
                 if self.pipActive {
                     self.burner.update(self.channels.filter { $0.area.enabled && !$0.hungarian.isEmpty }
-                        .map { SubtitleBurner.Line(text: $0.hungarian, previous: $0.previous, area: $0.area, speakerColor: $0.speakerColor,
-                                                  box: $0.box, lineHeight: $0.lineHeight, lineCount: $0.lineCount) })
+                        .map { SubtitleBurner.Line(text: $0.hungarian, previous: $0.previous, area: $0.area, speakerColor: $0.speakerColor) })
                 }
             }
         }
@@ -324,8 +322,7 @@ final class StreamController: ObservableObject {
     func sendToTV() {
         guard let tv, tv.status == .connected else { return }
         let items = channels.filter { $0.area.enabled && !$0.hungarian.isEmpty }
-            .map { TVLink.item(text: $0.hungarian, area: $0.area, previous: $0.previous, speakerColor: $0.speakerColor,
-                               box: $0.box, lineHeight: $0.lineHeight, lineCount: $0.lineCount) }
+            .map { TVLink.item(text: $0.hungarian, area: $0.area, previous: $0.previous, speakerColor: $0.speakerColor) }
         tv.send(items: items, style: tvStyle)
     }
 

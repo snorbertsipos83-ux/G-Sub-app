@@ -287,8 +287,6 @@ struct ReadArea: Codable, Identifiable, Equatable {
     var showPrevious: Bool?
     /// A beszélő neve a játékban látott színnel.
     var speakerColor: Bool?
-    /// A magyar szöveg az angol felirat helyére kerül, és követi azt (méretben és helyben is), eltakarva az angolt.
-    var followText: Bool?
 
     var zone: ScreenRegion { (show ?? region).clamped }
     var zoneFontDesign: String { fontDesign ?? "default" }
@@ -300,7 +298,6 @@ struct ReadArea: Codable, Identifiable, Equatable {
     var zoneDim: Double { dim ?? 0 }
     var zoneShowPrevious: Bool { showPrevious ?? false }
     var zoneSpeakerColor: Bool { speakerColor ?? true }
-    var zoneFollow: Bool { followText ?? true }
 
     init(name: String? = nil, kind: Kind, region: ScreenRegion, enabled: Bool = true, follow: Bool = false) {
         self.name = name ?? kind.title

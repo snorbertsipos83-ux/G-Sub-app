@@ -106,8 +106,6 @@ data class ReadArea(
     val showPrevious: Boolean = false,
     /** A beszélő neve a játékban látott színnel. */
     val speakerColor: Boolean = true,
-    /** A magyar szöveg az angol felirat helyére kerül, és követi azt (méretben és helyben is), eltakarva az angolt. */
-    val followText: Boolean = true,
 ) {
     val zone: ScreenRegion get() = (show ?: region).clamped
     /** Alapból a párbeszéd-zóna csak a fekete feliratháttéren lévő szöveget olvassa (autók matricái, táblák kimaradnak). */
